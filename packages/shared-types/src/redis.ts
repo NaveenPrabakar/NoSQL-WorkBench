@@ -12,9 +12,14 @@ export interface RedisBytes { encoding: "utf8" | "base64"; data: string }
 export interface RedisKeyRef { key: RedisBytes; type: RedisKeyType | "unsupported" }
 export interface RedisScanRequest { cursor: string; pattern?: RedisBytes; count?: number }
 export interface RedisScanPage { keys: RedisKeyRef[]; nextCursor: string }
+export interface RedisDatabaseInfo { number: number; keys?: number; expires?: number }
+export interface RedisDatabaseCatalog { selected: number; databases: RedisDatabaseInfo[]; warning?: string }
+export interface RedisKeyDetails extends RedisKeyRef { expiration: RedisExpiration; size?: number }
 /** Connection-scoped discovery, available before the full value editor is implemented. */
 export interface RedisKeyspace {
+  catalog(): Promise<RedisDatabaseCatalog>;
   scan(request: RedisScanRequest): Promise<RedisScanPage>;
+  describe(key: RedisBytes): Promise<RedisKeyDetails | null>;
   selectDatabase(database: number): Promise<number>;
 }
 

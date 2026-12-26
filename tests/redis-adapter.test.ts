@@ -1,12 +1,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConnectionConfig } from "@nosql-studio/shared-types";
-import { RedisDbAdapter } from "../packages/redis-adapter/src/index";
+import { RedisDbAdapter, parseRedisKeyspaceInfo } from "../packages/redis-adapter/src/index";
 
 const config: ConnectionConfig = {
   id: "test", name: "Redis", engine: "redis", auth: "uri", region: "redis",
   host: "127.0.0.1", port: 6379, redis: { database: 0, topology: "standalone" },
 };
+
+test("database catalog includes the selected empty database and orders available databases", () => {
+  const catalog = parseRedisKeyspaceInfo("# Keyspace\r\ndb10:keys=4,expires=1,avg_ttl=100\r\ndb2:keys=9,expires=0,avg_ttl=0\r\n", 0);
+  assert.deepEqual(catalog.databases, [{ number: 0, keys: 0 }, { number: 2, keys: 9, expires: 0 }, { number: 10, keys: 4, expires: 1 }]);
+  assert.equal(catalog.selected, 0);
+});
+
+test("key details report type, size and expiration or a missing key", async () => {
+  const client = {
+    isOpen: false, isReady: false,
+    on() {},
+    async connect() { this.isOpen = this.isReady = true; },
+    async ping() {},
+    destroy() { this.isOpen = this.isReady = false; },
+    async type(key: Buffer) { return key.toString() === "missing" ? "none" : "zset"; },
+    async pTTL() { return 1200; },
+    async zCard() { return 3; },
+    async info() { throw new Error("Unavailable"); },
+  };
+  const factory = (() => client) as unknown as NonNullable<ConstructorParameters<typeof RedisDbAdapter>[0]>;
+  const adapter = new RedisDbAdapter(factory);
+  await adapter.connect(config);
+  const key = { encoding: "utf8" as const, data: "scores" };
+  assert.deepEqual(await adapter.redisKeyspace.describe(key), { key, type: "sorted-set", size: 3, expiration: { kind: "expires", ttlMs: 1200 } });
+  assert.equal(await adapter.redisKeyspace.describe({ ...key, data: "missing" }), null);
+  assert.equal((await adapter.redisKeyspace.catalog()).selected, 0);
+  assert.ok((await adapter.redisKeyspace.catalog()).warning);
+  await adapter.disconnect();
+});
 
 test("key discovery preserves bytes, maps types and omits expired keys", async () => {
   const calls: (string | Buffer)[][] = [];

@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from "react";
 import { ChevronRight, ChevronDown, Server, Folder, Table2, KeyRound, ListTree, Plus, Trash2, Bookmark, Star, SquareTerminal, PanelLeft, Search } from "lucide-react";
 import { useApp } from "../../stores/app";
 import { MongoBrowser } from "./MongoBrowser";
+import { RedisBrowser } from "./RedisBrowser";
 import { useTableDetails } from "../../hooks/useTableDetails";
 
 const CreateTableDialog = lazy(() => import("../schema/CreateTableDialog").then(({ CreateTableDialog }) => ({ default: CreateTableDialog })));
@@ -75,7 +76,7 @@ export function ServerBrowser() {
               <Row depth={0} caret={open.conn} icon={<Server size={14} className="text-ok" />} label={connection.name} hint={connection.engine === "redis" ? "Redis" : connection.engine === "mongodb" ? "MongoDB" : connection.region} />
             </div>
             {open.conn && connection.engine === "mongodb" && <MongoBrowser filter={filter} />}
-            {open.conn && connection.engine === "redis" && <div className="px-4 py-2 text-muted">Database {connection.redis?.database ?? 0} · Key explorer pending</div>}
+            {open.conn && connection.engine === "redis" && <RedisBrowser filter={filter} />}
             {open.conn && connection.engine === "dynamodb" && (
               <>
                 <div onClick={() => setOpen({ ...open, tables: !open.tables })}>

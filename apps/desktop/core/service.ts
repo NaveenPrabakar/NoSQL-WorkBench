@@ -500,6 +500,11 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     await a.mongoCloseCursor(z.string().uuid().parse(token));
     return null;
   }),
+  redisCatalog: () => wrap(async () => requireRedisKeyspace(live()).catalog()),
+  redisDescribe: (key) => wrap(async () => {
+    const parsed = z.object({ encoding: z.enum(["utf8", "base64"]), data: z.string().max(1024 * 1024) }).parse(key);
+    return requireRedisKeyspace(live()).describe(parsed);
+  }),
   redisScan: (request) => wrap(async () => {
     const parsed = z.object({
       cursor: z.string().regex(/^(0|[1-9]\d{0,19})$/),

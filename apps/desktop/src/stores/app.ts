@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import type { ConnectionConfig, ConnectionSummary, MongoCatalog, SavedConnection, SavedQuery, SaveQueryInput } from "@nosql-studio/shared-types";
+import type { ConnectionConfig, ConnectionSummary, MongoCatalog, RedisKeyRef, SavedConnection, SavedQuery, SaveQueryInput } from "@nosql-studio/shared-types";
 import { studio } from "../lib/studio";
+import { redisTabId } from "../features/browser/redisBrowserState";
 
 type Theme = "dark" | "light";
 const loadTheme = (): Theme => {
@@ -18,6 +19,9 @@ interface AppState {
   canStoreSecrets: boolean;
   tables: string[];
   mongoCatalog: MongoCatalog | null;
+  redisTabs: Record<string, RedisKeyRef>;
+  openRedisKey: (key: RedisKeyRef) => void;
+  selectRedisDatabase: (database: number) => Promise<string | null>;
   loadMongoCatalog: (database?: string) => Promise<string | null>;
   openTabs: string[];
   activeTab: string | null;
@@ -59,6 +63,25 @@ export const useApp = create<AppState>((set, get) => ({
   canStoreSecrets: false,
   tables: [],
   mongoCatalog: null,
+  redisTabs: {},
+  openRedisKey: (key) => set((s) => {
+    const id = redisTabId(key);
+    return { redisTabs: { ...s.redisTabs, [id]: key }, openTabs: s.openTabs.includes(id) ? s.openTabs : [...s.openTabs, id], activeTab: id };
+  }),
+  selectRedisDatabase: async (database) => {
+    const result = await studio.redisSelectDatabase(database);
+    if (!result.ok) return result.error;
+    set((s) => {
+      if (s.connection?.engine !== "redis") return {};
+      const openTabs = s.openTabs.filter((id) => !s.redisTabs[id]);
+      return {
+        connection: { ...s.connection, redis: { database: result.data, topology: "standalone" } },
+        redisTabs: {}, openTabs, activeTab: s.activeTab && openTabs.includes(s.activeTab) ? s.activeTab : openTabs.at(-1) ?? null,
+        stats: {},
+      };
+    });
+    return null;
+  },
   loadMongoCatalog: async (database) => {
     const res = await studio.mongoCatalog(database);
     if (!res.ok) return res.error;
@@ -115,7 +138,9 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => {
       const openTabs = s.openTabs.filter((t) => t !== name);
       const activeTab = s.activeTab === name ? (openTabs[Math.max(0, s.openTabs.indexOf(name) - 1)] ?? null) : s.activeTab;
-      return { openTabs, activeTab };
+      const redisTabs = { ...s.redisTabs };
+      delete redisTabs[name];
+      return { openTabs, activeTab, redisTabs };
     }),
   setActiveTab: (activeTab) => set({ activeTab }),
   setStats: (table, s) => set((st) => ({ stats: { ...st.stats, [table]: s } })),
@@ -164,11 +189,11 @@ export const useApp = create<AppState>((set, get) => ({
     const res = await studio.openConnection(config);
     if (!res.ok) return res.error;
     if (remember) await get().saveConn(config); // only remember connections that actually work
-    set({ mongoCatalog: null, connection: res.data.summary, tables: res.data.tables, openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: false });
+    set({ mongoCatalog: null, redisTabs: {}, connection: res.data.summary, tables: res.data.tables, openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: false });
     return null;
   },
   disconnect: async () => {
     await studio.closeConnection();
-    set({ mongoCatalog: null, connection: null, tables: [], openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: true });
+    set({ mongoCatalog: null, redisTabs: {}, connection: null, tables: [], openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: true });
   },
 }));

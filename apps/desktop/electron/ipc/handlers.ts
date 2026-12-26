@@ -9,6 +9,8 @@ const guard = async <T>(fn: () => Promise<T>): Promise<Result<T>> => {
 };
 
 export function registerIpc() {
+  ipcMain.handle(IPC.redisCatalog, () => studioService.redisCatalog());
+  ipcMain.handle(IPC.redisDescribe, (_e, key) => studioService.redisDescribe(key));
   ipcMain.handle(IPC.redisScan, (_e, request) => studioService.redisScan(request));
   ipcMain.handle(IPC.redisSelectDatabase, (_e, database: number) => studioService.redisSelectDatabase(database));
   ipcMain.handle(IPC.testConnection, (_e, config: ConnectionConfig) => studioService.testConnection(config));
