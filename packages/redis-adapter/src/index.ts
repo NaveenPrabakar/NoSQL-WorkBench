@@ -1,6 +1,6 @@
 import { createClient, RESP_TYPES } from "redis";
 import { RedisDatabaseAdapter } from "@nosql-studio/database-core";
-import type { ConnectionConfig, RedisBytes, RedisKeyRef, RedisKeyspace, RedisScanRequest } from "@nosql-studio/shared-types";
+import type { ConnectionConfig, RedisBytes, RedisDatabaseCatalog, RedisKeyDetails, RedisKeyRef, RedisKeyspace, RedisScanRequest } from "@nosql-studio/shared-types";
 
 /** The selected logical database takes precedence over a URI path. */
 export function redisConnectionUrl(config: ConnectionConfig): string {
@@ -37,15 +37,41 @@ const keyType = (type: string): RedisKeyRef["type"] => {
   }
 };
 
+/** INFO lists nonempty databases. The selected database is included even when empty. */
+export function parseRedisKeyspaceInfo(info: string, selected: number): RedisDatabaseCatalog {
+  const databases = new Map<number, { number: number; keys?: number; expires?: number }>();
+  for (const line of info.split(/\r?\n/)) {
+    const match = /^db(\d+):(.+)$/.exec(line);
+    if (!match) continue;
+    const number = Number(match[1]);
+    const fields = new Map(match[2].split(",").map((part) => part.split("=", 2) as [string, string]));
+    const count = (field: string) => {
+      const value = fields.get(field);
+      return value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
+    };
+    databases.set(number, { number, keys: count("keys"), expires: count("expires") });
+  }
+  if (!databases.has(selected)) databases.set(selected, { number: selected, keys: 0 });
+  return { selected, databases: [...databases.values()].sort((a, b) => a.number - b.number) };
+}
+
 /** Standalone connection lifecycle and cursor-based key discovery. */
 export class RedisDbAdapter extends RedisDatabaseAdapter {
   private client: ReturnType<typeof createClient> | null = null;
   private pending: Promise<void> = Promise.resolve();
+  private database = 0;
   readonly redisKeyspace: RedisKeyspace = {
+    catalog: () => this.exclusive(async () => {
+      const client = this.live();
+      try { return parseRedisKeyspaceInfo(await client.info("keyspace"), this.database); }
+      catch { return { selected: this.database, databases: [{ number: this.database }], warning: "Database listing is unavailable. Select a database by number." }; }
+    }),
     scan: (request) => this.exclusive(() => this.scanKeys(request)),
+    describe: (key) => this.exclusive(() => this.describeKey(key)),
     selectDatabase: (database) => this.exclusive(async () => {
       if (!Number.isSafeInteger(database) || database < 0 || database > 2147483647) throw new Error("Choose a valid Redis database number.");
       await this.live().select(database);
+      this.database = database;
       return database;
     }),
   };
@@ -66,6 +92,31 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
     const client = this.client;
     this.client = null;
     if (client?.isOpen) client.destroy();
+  }
+
+  private async describeKey(key: RedisBytes): Promise<RedisKeyDetails | null> {
+    const client = this.live();
+    const name = buffer(key);
+    const rawType = await client.type(name);
+    if (rawType === "none") return null;
+    const type = keyType(rawType);
+    const ttl = await client.pTTL(name);
+    if (ttl === -2) return null;
+    let size: number | undefined;
+    try {
+      switch (type) {
+        case "string": size = await client.strLen(name); break;
+        case "hash": size = await client.hLen(name); break;
+        case "list": size = await client.lLen(name); break;
+        case "set": size = await client.sCard(name); break;
+        case "sorted-set": size = await client.zCard(name); break;
+        case "stream": size = await client.xLen(name); break;
+      }
+    } catch (error) {
+      if (await client.type(name) === "none") return null;
+      throw error;
+    }
+    return { key, type, size, expiration: ttl < 0 ? { kind: "persistent" } : { kind: "expires", ttlMs: ttl } };
   }
 
   private async scanKeys(request: RedisScanRequest) {
@@ -104,6 +155,7 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
         await client.connect();
         await client.ping();
         this.client = client;
+        this.database = config.redis!.database;
       } catch (error) {
         if (client.isOpen) client.destroy();
         const message = error instanceof Error ? error.message : "Connection failed";

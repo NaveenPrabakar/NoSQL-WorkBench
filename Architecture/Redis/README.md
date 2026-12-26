@@ -4,13 +4,19 @@
 
 ## Scope
 
-The Redis contract targets standalone Redis. Cluster topology and module-specific types are outside its scope. Connection profiles and the connection lifecycle are available. Key browsing and editing are planned for later tickets.
+The Redis contract targets standalone Redis. Cluster topology and module-specific types are outside its scope. Connection profiles, database selection and key browsing are available. Value editing is planned for later tickets.
 
 ## Connection profiles
 
 Open **Connections**, select **Redis**, and enter a host, port and database number. Alternatively, enter a `redis://` or `rediss://` URI. The selected database number overrides the URI path.
 
 Use **Test connection** to check the profile without replacing the active connection. **Connect** opens the profile in the workbench. Saved profiles can be edited, duplicated, imported and exported using the Connections dialog.
+
+## Browse keys
+
+In **Object Explorer**, select a listed database or enter a database number and choose **Go**. The list includes nonempty databases reported by Redis and the currently selected database. If database listing is unavailable, selection by number remains available.
+
+Enter a Redis glob pattern and choose **Find** to filter on the server. Use **Load more** to continue the cursor or refresh to start again. The browser displays up to 1,000 distinct keys per search. Open a key to see its type, size and remaining expiration. Binary keys are shown in base64.
 
 ## Model
 
