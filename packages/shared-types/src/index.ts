@@ -1,4 +1,4 @@
-import type { RedisConnectionOptions } from "./redis";
+import type { RedisConnectionOptions, RedisScanRequest, RedisScanPage } from "./redis";
 export * from "./redis";
 
 export type Engine = "dynamodb" | "mongodb" | "redis";
@@ -254,6 +254,8 @@ export const IPC = {
   restoreBackup: "table:backup-restore",
   restorePointInTime: "table:pitr-restore",
   mongoCatalog: "mongo:catalog",
+  redisScan: "redis:scan",
+  redisSelectDatabase: "redis:select-database",
   mongoFind: "mongo:find",
   mongoAggregate: "mongo:aggregate",
   mongoIndexes: "mongo:indexes",
@@ -306,6 +308,8 @@ export interface StudioApi {
   restoreBackup(table: string, backupArn: string, targetTable: string): Promise<Result<null>>;
   restorePointInTime(table: string, targetTable: string, restoreDateTime: string): Promise<Result<null>>;
   mongoCatalog(database?: string): Promise<Result<MongoCatalog>>;
+  redisScan(request: RedisScanRequest): Promise<Result<RedisScanPage>>;
+  redisSelectDatabase(database: number): Promise<Result<number>>;
   mongoFind(request: MongoFindRequest): Promise<Result<MongoFindPage>>;
   mongoAggregate(request: MongoAggregateRequest): Promise<Result<MongoAggregateResult>>;
   mongoIndexes(collection: string): Promise<Result<MongoIndex[]>>;

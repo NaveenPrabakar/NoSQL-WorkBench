@@ -21,6 +21,8 @@ Use **Test connection** to check the profile without replacing the active connec
 
 ## Adapter boundary
 
-`RedisOperations` defines key scanning, inspection, writes, expiration, stream access and transfer. `RedisDatabaseAdapter` supplies explicit failures for table, PartiQL, vector and managed recovery operations. `packages/redis-adapter` provides connection lifecycle and is registered by the Studio service. Key operations remain planned for subsequent tickets.
+`RedisKeyspace` provides cursor-based key discovery and database selection. Discovery preserves binary keys, reports unsupported key types, and omits keys that expire during discovery. Redis may return duplicate keys or empty pages before the cursor reaches `0`.
+
+`RedisOperations` defines inspection, writes, expiration, stream access and transfer. These operations remain planned for subsequent tickets. `RedisDatabaseAdapter` supplies explicit failures for table, PartiQL, vector and managed recovery operations. The Studio service registers `packages/redis-adapter` for connections and discovery.
 
 `getEngineCapabilities` describes the contract for each engine. These descriptors are independent of runtime adapter registration. Use `requireEngineCapability` or `requireRedisOperations` when selecting an engine-specific operation.

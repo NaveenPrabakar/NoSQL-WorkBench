@@ -5,7 +5,7 @@ import { appendOp, clearOps, getOp, listOps, type NewOp } from "./oplog";
 import { canStoreSecrets, deleteSaved, duplicateSaved, listSaved, saveConnection, withStoredSecrets } from "./connections";
 import { deleteQuery, listQueries, saveQuery } from "./queries";
 import type { SaveQueryInput } from "@nosql-studio/shared-types";
-import { createAdapter, registerAdapter, type DatabaseAdapter } from "@nosql-studio/database-core";
+import { createAdapter, registerAdapter, requireRedisKeyspace, type DatabaseAdapter } from "@nosql-studio/database-core";
 import { DynamoDbAdapter } from "@nosql-studio/dynamodb-adapter";
 import { MongoDbAdapter } from "@nosql-studio/mongodb-adapter";
 import { RedisDbAdapter, redisConnectionUrl } from "@nosql-studio/redis-adapter";
@@ -296,7 +296,7 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     wrap(async () => {
       const config = ConnectionSchema.parse(withStoredSecrets(raw)) as ConnectionConfig; // restore privileged secrets before validating saved profiles
       if (config.auth === "keys" && (!config.accessKeyId || !config.secretAccessKey)) throw new Error("Access key ID and secret access key are both required.");
-      const who: Conn = { id: config.id, name: config.name, region: config.region };
+      const who: Conn = { id: config.id, name: config.name, region: config.region, ...(config.redis ? { database: String(config.redis.database) } : {}) };
       let next: DatabaseAdapter | undefined;
       try {
         next = createAdapter(config.engine);
@@ -499,6 +499,19 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     if (!a.mongoCloseCursor) throw new Error("Document explorer queries require a MongoDB connection.");
     await a.mongoCloseCursor(z.string().uuid().parse(token));
     return null;
+  }),
+  redisScan: (request) => wrap(async () => {
+    const parsed = z.object({
+      cursor: z.string().regex(/^(0|[1-9]\d{0,19})$/),
+      pattern: z.object({ encoding: z.enum(["utf8", "base64"]), data: z.string().max(4096) }).optional(),
+      count: z.number().int().min(1).max(1000).optional(),
+    }).parse(request);
+    return requireRedisKeyspace(live()).scan(parsed);
+  }),
+  redisSelectDatabase: (database) => wrap(async () => {
+    const selected = await requireRedisKeyspace(live()).selectDatabase(z.number().int().min(0).max(2147483647).parse(database));
+    if (current) current = { ...current, database: String(selected) };
+    return selected;
   }),
   mongoCatalog: (database) => wrap(async () => {
     const a = live();
