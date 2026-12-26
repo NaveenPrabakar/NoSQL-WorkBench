@@ -7,7 +7,7 @@ import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "nosql-studio-tests-"));
-const tests = ["redis-contracts", "redis-profiles", "redis-adapter", "redis-browser", "mongo-catalog", "mongo-find", "mongo-documents", "mongo-aggregation", "mongo-indexes", "mongo-transfer", "modeling", "query-safety", "schema", "transfer", "oplog", "vector-search", "embeddings", "server-config", "auth-rate-limit", "web-session-lock", "web-upload", "connection-profiles"];
+const tests = ["redis-contracts", "redis-profiles", "redis-adapter", "redis-values", "redis-browser", "mongo-catalog", "mongo-find", "mongo-documents", "mongo-aggregation", "mongo-indexes", "mongo-transfer", "modeling", "query-safety", "schema", "transfer", "oplog", "vector-search", "embeddings", "server-config", "auth-rate-limit", "web-session-lock", "web-upload", "connection-profiles"];
 let failed = false;
 
 try {

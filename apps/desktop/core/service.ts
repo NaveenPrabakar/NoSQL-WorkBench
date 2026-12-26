@@ -505,6 +505,15 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     const parsed = z.object({ encoding: z.enum(["utf8", "base64"]), data: z.string().max(1024 * 1024) }).parse(key);
     return requireRedisKeyspace(live()).describe(parsed);
   }),
+  redisReadValue: (request) => wrap(async () => {
+    const parsed = z.object({
+      key: z.object({ encoding: z.enum(["utf8", "base64"]), data: z.string().max(1024 * 1024) }),
+      type: z.enum(["string", "hash", "list", "set", "sorted-set", "stream"]),
+      cursor: z.string().min(1).max(100),
+      count: z.number().int().min(1).max(500).optional(),
+    }).parse(request);
+    return requireRedisKeyspace(live()).readValue(parsed);
+  }),
   redisScan: (request) => wrap(async () => {
     const parsed = z.object({
       cursor: z.string().regex(/^(0|[1-9]\d{0,19})$/),

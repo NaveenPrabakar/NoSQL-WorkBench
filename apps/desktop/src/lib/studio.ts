@@ -98,6 +98,7 @@ const httpStudio: StudioApi = {
   mongoCatalog: (database) => post("/api/mongo/catalog", { database }),
   redisScan: (request) => post("/api/redis/scan", request),
   redisCatalog: () => post("/api/redis/catalog"),
+  redisReadValue: (request) => post("/api/redis/read-value", request),
   redisDescribe: (key) => post("/api/redis/describe", key),
   redisSelectDatabase: (database) => post("/api/redis/select-database", { database }),
   listTables: () => post("/api/table/list"),

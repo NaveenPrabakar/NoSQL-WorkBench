@@ -47,6 +47,7 @@ const api: StudioApi = {
   mongoCatalog: (database) => ipcRenderer.invoke(IPC.mongoCatalog, database),
   redisScan: (request) => ipcRenderer.invoke(IPC.redisScan, request),
   redisCatalog: () => ipcRenderer.invoke(IPC.redisCatalog),
+  redisReadValue: (request) => ipcRenderer.invoke(IPC.redisReadValue, request),
   redisDescribe: (key) => ipcRenderer.invoke(IPC.redisDescribe, key),
   redisSelectDatabase: (database) => ipcRenderer.invoke(IPC.redisSelectDatabase, database),
   listTables: () => ipcRenderer.invoke(IPC.listTables),
