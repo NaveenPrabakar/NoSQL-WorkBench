@@ -1,3 +1,4 @@
+import { RedisValueReader } from "./values";
 import { createClient, RESP_TYPES } from "redis";
 import { RedisDatabaseAdapter } from "@nosql-studio/database-core";
 import type { ConnectionConfig, RedisBytes, RedisDatabaseCatalog, RedisKeyDetails, RedisKeyRef, RedisKeyspace, RedisScanRequest } from "@nosql-studio/shared-types";
@@ -60,6 +61,7 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
   private client: ReturnType<typeof createClient> | null = null;
   private pending: Promise<void> = Promise.resolve();
   private database = 0;
+  private values = new RedisValueReader();
   readonly redisKeyspace: RedisKeyspace = {
     catalog: () => this.exclusive(async () => {
       const client = this.live();
@@ -68,9 +70,15 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
     }),
     scan: (request) => this.exclusive(() => this.scanKeys(request)),
     describe: (key) => this.exclusive(() => this.describeKey(key)),
+    readValue: (request) => this.exclusive(async () => {
+      const client = this.live();
+      const type = await client.type(buffer(request.key));
+      return type === "none" ? null : this.values.read(client, request, keyType(type));
+    }),
     selectDatabase: (database) => this.exclusive(async () => {
       if (!Number.isSafeInteger(database) || database < 0 || database > 2147483647) throw new Error("Choose a valid Redis database number.");
       await this.live().select(database);
+      this.values.clear();
       this.database = database;
       return database;
     }),
@@ -89,6 +97,7 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
   }
 
   private close(): void {
+    this.values.clear();
     const client = this.client;
     this.client = null;
     if (client?.isOpen) client.destroy();

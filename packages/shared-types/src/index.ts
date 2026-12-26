@@ -1,4 +1,4 @@
-import type { RedisConnectionOptions, RedisScanRequest, RedisScanPage, RedisDatabaseCatalog, RedisBytes, RedisKeyDetails } from "./redis";
+import type { RedisConnectionOptions, RedisScanRequest, RedisScanPage, RedisDatabaseCatalog, RedisBytes, RedisKeyDetails, RedisValueRequest, RedisValuePage } from "./redis";
 export * from "./redis";
 
 export type Engine = "dynamodb" | "mongodb" | "redis";
@@ -257,6 +257,7 @@ export const IPC = {
   redisScan: "redis:scan",
   redisCatalog: "redis:catalog",
   redisDescribe: "redis:describe",
+  redisReadValue: "redis:read-value",
   redisSelectDatabase: "redis:select-database",
   mongoFind: "mongo:find",
   mongoAggregate: "mongo:aggregate",
@@ -313,6 +314,7 @@ export interface StudioApi {
   redisScan(request: RedisScanRequest): Promise<Result<RedisScanPage>>;
   redisCatalog(): Promise<Result<RedisDatabaseCatalog>>;
   redisDescribe(key: RedisBytes): Promise<Result<RedisKeyDetails | null>>;
+  redisReadValue(request: RedisValueRequest): Promise<Result<RedisValuePage | null>>;
   redisSelectDatabase(database: number): Promise<Result<number>>;
   mongoFind(request: MongoFindRequest): Promise<Result<MongoFindPage>>;
   mongoAggregate(request: MongoAggregateRequest): Promise<Result<MongoAggregateResult>>;

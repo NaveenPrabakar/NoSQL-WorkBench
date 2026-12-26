@@ -237,6 +237,7 @@ app.post("/api/mongo/close-cursor", route(async (req, res) => res.json(await stu
 app.post("/api/mongo/catalog", route(async (req, res) => res.json(await studioService.mongoCatalog(req.body?.database))));
 app.post("/api/redis/scan", route(async (req, res) => res.json(await studioService.redisScan(req.body))));
 app.post("/api/redis/catalog", route(async (_req, res) => res.json(await studioService.redisCatalog())));
+app.post("/api/redis/read-value", route(async (req, res) => res.json(await studioService.redisReadValue(req.body))));
 app.post("/api/redis/describe", route(async (req, res) => res.json(await studioService.redisDescribe(req.body))));
 app.post("/api/redis/select-database", route(async (req, res) => res.json(await studioService.redisSelectDatabase(req.body?.database))));
 app.post("/api/table/list", route(async (_req, res) => res.json(await studioService.listTables())));

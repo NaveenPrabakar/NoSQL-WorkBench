@@ -15,11 +15,19 @@ export interface RedisScanPage { keys: RedisKeyRef[]; nextCursor: string }
 export interface RedisDatabaseInfo { number: number; keys?: number; expires?: number }
 export interface RedisDatabaseCatalog { selected: number; databases: RedisDatabaseInfo[]; warning?: string }
 export interface RedisKeyDetails extends RedisKeyRef { expiration: RedisExpiration; size?: number }
+export type RedisValueEntry =
+  | { kind: "bytes"; value: RedisBytes }
+  | { kind: "field"; field: RedisBytes; value: RedisBytes }
+  | { kind: "score"; member: RedisBytes; score: string }
+  | { kind: "stream"; id: string; fields: { field: RedisBytes; value: RedisBytes }[] };
+export interface RedisValueRequest { key: RedisBytes; type: RedisKeyType; cursor: string; count?: number }
+export interface RedisValuePage { type: RedisKeyType; entries: RedisValueEntry[]; nextCursor: string | null }
 /** Connection-scoped discovery, available before the full value editor is implemented. */
 export interface RedisKeyspace {
   catalog(): Promise<RedisDatabaseCatalog>;
   scan(request: RedisScanRequest): Promise<RedisScanPage>;
   describe(key: RedisBytes): Promise<RedisKeyDetails | null>;
+  readValue(request: RedisValueRequest): Promise<RedisValuePage | null>;
   selectDatabase(database: number): Promise<number>;
 }
 

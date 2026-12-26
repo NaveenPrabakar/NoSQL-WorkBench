@@ -1,3 +1,4 @@
+import { RedisValueView } from "./RedisValueView";
 import { useEffect, useState } from "react";
 import { KeyRound, RefreshCw } from "lucide-react";
 import type { RedisKeyDetails, RedisKeyRef } from "@nosql-studio/shared-types";
@@ -34,6 +35,7 @@ export function RedisKeyTab({ item }: { item: RedisKeyRef }) {
             <dt className="text-muted">Size</dt><dd>{details.size === undefined ? "Unavailable" : `${details.size.toLocaleString()} ${details.type === "string" ? "bytes" : "entries"}`}</dd>
             <dt className="text-muted">Expiration</dt><dd>{details.expiration.kind === "persistent" ? "No expiration" : `${details.expiration.ttlMs.toLocaleString()} ms remaining`}</dd>
           </dl>}
+      {details && (details.type === "unsupported" ? <p className="mt-4 text-muted">This Redis key type is not supported.</p> : <RedisValueView keyBytes={item.key} type={details.type} refresh={refresh} />)}
     </div>
   );
 }
