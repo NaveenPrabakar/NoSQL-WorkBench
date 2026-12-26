@@ -1,4 +1,4 @@
-import type { ConnectionConfig, CreateTableSpec, PointInTimeRecoveryInfo, TableBackup, TableChange, Engine, MongoCatalog, Item, ItemsPage, ItemsRequest, StatementRequest, StatementResult, TableDetails, VectorSearchRequest, VectorSearchResponse, RedisOperations } from "@nosql-studio/shared-types";
+import type { ConnectionConfig, CreateTableSpec, PointInTimeRecoveryInfo, TableBackup, TableChange, Engine, MongoCatalog, Item, ItemsPage, ItemsRequest, StatementRequest, StatementResult, TableDetails, VectorSearchRequest, VectorSearchResponse, RedisOperations, RedisKeyspace } from "@nosql-studio/shared-types";
 import { UnsupportedEngineOperationError } from "./capabilities";
 export * from "./capabilities";
 export { RedisDatabaseAdapter } from "./redis-adapter";
@@ -7,6 +7,7 @@ export { RedisDatabaseAdapter } from "./redis-adapter";
 export interface DatabaseAdapter {
   /** Redis operations are separate from DynamoDB tables and MongoDB collections. */
   readonly redis?: RedisOperations;
+  readonly redisKeyspace?: RedisKeyspace;
   mongoExportDocuments?(source: Extract<import("@nosql-studio/shared-types").ExportSource, { kind: "mongo" }>, limit: number, signal: AbortSignal): AsyncIterable<import("@nosql-studio/shared-types").Item>;
   mongoImportBatch?(collection: string, items: import("@nosql-studio/shared-types").Item[]): Promise<{ written: number; skipped: number; failed: number; firstError?: string }>;
   mongoIndexes?(collection: string): Promise<import("@nosql-studio/shared-types").MongoIndex[]>;
@@ -60,7 +61,14 @@ export const createAdapter = (engine: Engine): DatabaseAdapter => {
 
 export function requireRedisOperations(adapter: DatabaseAdapter): RedisOperations {
   if (adapter.engine !== "redis" || !adapter.redis) {
-    throw new UnsupportedEngineOperationError(adapter.engine, "redis-keyspace");
+    throw new UnsupportedEngineOperationError(adapter.engine, adapter.engine === "redis" ? "redis-values" : "redis-keyspace");
   }
   return adapter.redis;
+}
+
+export function requireRedisKeyspace(adapter: DatabaseAdapter): RedisKeyspace {
+  if (adapter.engine !== "redis" || !adapter.redisKeyspace) {
+    throw new UnsupportedEngineOperationError(adapter.engine, "redis-keyspace");
+  }
+  return adapter.redisKeyspace;
 }

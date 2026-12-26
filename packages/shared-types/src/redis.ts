@@ -12,6 +12,11 @@ export interface RedisBytes { encoding: "utf8" | "base64"; data: string }
 export interface RedisKeyRef { key: RedisBytes; type: RedisKeyType | "unsupported" }
 export interface RedisScanRequest { cursor: string; pattern?: RedisBytes; count?: number }
 export interface RedisScanPage { keys: RedisKeyRef[]; nextCursor: string }
+/** Connection-scoped discovery, available before the full value editor is implemented. */
+export interface RedisKeyspace {
+  scan(request: RedisScanRequest): Promise<RedisScanPage>;
+  selectDatabase(database: number): Promise<number>;
+}
 
 export interface RedisStreamEntry { id: string; fields: { field: RedisBytes; value: RedisBytes }[] }
 export type RedisValue =
