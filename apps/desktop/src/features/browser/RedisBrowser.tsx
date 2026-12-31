@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { RedisKeyEditor } from "../tables/RedisKeyEditor";
 import { Database, KeyRound, RefreshCw } from "lucide-react";
 import type { RedisDatabaseCatalog, RedisKeyRef } from "@nosql-studio/shared-types";
 import { studio } from "../../lib/studio";
@@ -7,6 +8,7 @@ import { mergeRedisKeys, REDIS_BROWSER_LIMIT, redisKeyLabel, redisTabId } from "
 
 export function RedisBrowser({ filter }: { filter: string }) {
   const { connection, activeTab, openRedisKey, selectRedisDatabase } = useApp();
+  const [creating, setCreating] = useState(false);
   const database = connection?.redis?.database ?? 0;
   const [catalog, setCatalog] = useState<RedisDatabaseCatalog | null>(null);
   const [keys, setKeys] = useState<RedisKeyRef[]>([]);
@@ -82,6 +84,8 @@ export function RedisBrowser({ filter }: { filter: string }) {
         <span className="text-xs font-semibold text-muted">Keys</span>
         <button aria-label="Refresh Redis keys" title="Refresh keys" onClick={() => setRefresh((n) => n + 1)} className="rounded p-1 hover:bg-raised"><RefreshCw size={13} /></button>
       </div>
+      <button disabled={connection?.readOnly !== false} onClick={() => setCreating(true)} className="w-full rounded border border-border py-1 text-xs disabled:opacity-40">Create key</button>
+      {creating && <RedisKeyEditor mode="create" onClose={() => setCreating(false)} onChanged={(key) => { setRefresh((n) => n + 1); openRedisKey({ key, type: "unsupported" }); }} />}
       <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); setPattern(patternInput || "*"); setRefresh((n) => n + 1); }}>
         <input aria-label="Redis key pattern" placeholder="Key pattern" value={patternInput} onChange={(e) => setPatternInput(e.target.value)} className="min-w-0 flex-1 font-mono" />
         <button className="rounded border border-border px-2">Find</button>

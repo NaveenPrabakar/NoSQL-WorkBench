@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { redisByteSchema, redisChangeSchema } from "./redis-edit-schema";
 import type { ConnectionConfig, Item, CreateTableSpec, ExportRequest, JobStatus, ItemsRequest, TableChange, Result, StatementRequest, StudioApi, VectorSearchRequest, EmbeddingRequest } from "@nosql-studio/shared-types";
 import * as transfer from "./transfer";
 import { appendOp, clearOps, getOp, listOps, type NewOp } from "./oplog";
@@ -498,6 +499,19 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     const a = live();
     if (!a.mongoCloseCursor) throw new Error("Document explorer queries require a MongoDB connection.");
     await a.mongoCloseCursor(z.string().uuid().parse(token));
+    return null;
+  }),
+  redisEditSnapshot: (key) => wrap(async () => requireRedisKeyspace(live()).editSnapshot(redisByteSchema.parse(key))),
+  redisChangeKey: (raw) => wrap(async () => {
+    const a = writable();
+    const operations = requireRedisKeyspace(a);
+    const change = redisChangeSchema.parse(raw);
+    await audited({
+      kind: change.kind === "delete" ? "item.delete" : "item.put",
+      table: "Redis",
+      summary: `${change.kind === "create" ? "Created" : change.kind === "replace" ? "Updated" : "Deleted"} Redis key`,
+      details: { note: "Redis key changes cannot be restored from this log.", action: change.kind },
+    }, () => operations.changeKey(change));
     return null;
   }),
   redisCatalog: () => wrap(async () => requireRedisKeyspace(live()).catalog()),
