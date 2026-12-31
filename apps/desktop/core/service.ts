@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { redisByteSchema, redisChangeSchema } from "./redis-edit-schema";
+import { redisByteSchema, redisChangeSchema, redisExpirationSchema } from "./redis-edit-schema";
 import type { ConnectionConfig, Item, CreateTableSpec, ExportRequest, JobStatus, ItemsRequest, TableChange, Result, StatementRequest, StudioApi, VectorSearchRequest, EmbeddingRequest } from "@nosql-studio/shared-types";
 import * as transfer from "./transfer";
 import { appendOp, clearOps, getOp, listOps, type NewOp } from "./oplog";
@@ -502,6 +502,19 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     return null;
   }),
   redisEditSnapshot: (key) => wrap(async () => requireRedisKeyspace(live()).editSnapshot(redisByteSchema.parse(key))),
+  redisSetExpiration: (key, expiration) => wrap(async () => {
+    const operations = requireRedisKeyspace(writable());
+    const name = redisByteSchema.parse(key);
+    const change = redisExpirationSchema.parse(expiration);
+    return audited({
+      kind: "item.put", table: "Redis", summary: change.kind === "persistent" ? "Removed Redis key expiration" : "Set Redis key expiration",
+      details: { note: "Expiration changes cannot be restored from this log.", expiration: change },
+    }, async () => {
+      const result = await operations.setKeyExpiration(name, change);
+      if (!result) throw new Error("This key no longer exists.");
+      return result;
+    });
+  }),
   redisChangeKey: (raw) => wrap(async () => {
     const a = writable();
     const operations = requireRedisKeyspace(a);

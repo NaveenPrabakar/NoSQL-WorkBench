@@ -1,6 +1,7 @@
+import { RedisExpirationPanel } from "./RedisExpirationPanel";
 import { RedisKeyEditor } from "./RedisKeyEditor";
 import { RedisValueView } from "./RedisValueView";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { KeyRound, RefreshCw } from "lucide-react";
 import type { RedisKeyDetails, RedisKeyRef } from "@nosql-studio/shared-types";
 import { studio } from "../../lib/studio";
@@ -14,6 +15,8 @@ export function RedisKeyTab({ item }: { item: RedisKeyRef }) {
   const [details, setDetails] = useState<RedisKeyDetails | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const refreshDetails = useCallback(() => setRefresh((n) => n + 1), []);
   useEffect(() => {
     let cancelled = false;
     setDetails(undefined); setError(null);
@@ -36,8 +39,9 @@ export function RedisKeyTab({ item }: { item: RedisKeyRef }) {
             <dt className="text-muted">Database</dt><dd>{database ?? 0}</dd>
             <dt className="text-muted">Type</dt><dd>{details.type}</dd>
             <dt className="text-muted">Size</dt><dd>{details.size === undefined ? "Unavailable" : `${details.size.toLocaleString()} ${details.type === "string" ? "bytes" : "entries"}`}</dd>
-            <dt className="text-muted">Expiration</dt><dd>{details.expiration.kind === "persistent" ? "No expiration" : `${details.expiration.ttlMs.toLocaleString()} ms remaining`}</dd>
           </dl>}
+      {notice && <p role="status" className="mt-2 text-xs text-muted">{notice}</p>}
+      {details && <RedisExpirationPanel keyBytes={item.key} expiration={details.expiration} readOnly={readOnly} onRefresh={refreshDetails} onNotice={setNotice} />}
       {details && details.type !== "unsupported" && !readOnly && <div className="mt-3 flex gap-2">
         <button onClick={() => setEditor("edit")} className="rounded border border-border px-3 py-1">Edit value</button>
         <button onClick={() => setEditor("delete")} className="rounded border border-border px-3 py-1 text-danger">Delete key</button>

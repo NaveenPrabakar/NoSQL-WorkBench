@@ -2,7 +2,7 @@ import { redisEditSnapshot, redisChangeKey } from "./edit";
 import { RedisValueReader } from "./values";
 import { createClient, RESP_TYPES } from "redis";
 import { RedisDatabaseAdapter } from "@nosql-studio/database-core";
-import type { ConnectionConfig, RedisBytes, RedisDatabaseCatalog, RedisKeyDetails, RedisKeyRef, RedisKeyspace, RedisScanRequest } from "@nosql-studio/shared-types";
+import type { ConnectionConfig, RedisBytes, RedisDatabaseCatalog, RedisKeyDetails, RedisKeyRef, RedisKeyspace, RedisScanRequest, RedisExpiration } from "@nosql-studio/shared-types";
 
 /** The selected logical database takes precedence over a URI path. */
 export function redisConnectionUrl(config: ConnectionConfig): string {
@@ -72,6 +72,20 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
     scan: (request) => this.exclusive(() => this.scanKeys(request)),
     describe: (key) => this.exclusive(() => this.describeKey(key)),
     editSnapshot: (key) => this.exclusive(() => redisEditSnapshot(this.live(), key)),
+    setKeyExpiration: (key, expiration) => this.exclusive(async () => {
+      const client = this.live();
+      const name = buffer(key);
+      if (expiration.kind === "expires") {
+        if (!Number.isSafeInteger(expiration.ttlMs) || expiration.ttlMs < 1 || expiration.ttlMs > 9_000_000_000_000_000) {
+          throw new Error("Enter a positive, valid expiration in milliseconds.");
+        }
+        if (!await client.pExpire(name, expiration.ttlMs)) return null;
+      } else {
+        await client.persist(name);
+      }
+      const ttl = await client.pTTL(name);
+      return ttl === -2 ? null : ttl === -1 ? { kind: "persistent" as const } : { kind: "expires" as const, ttlMs: ttl };
+    }),
     changeKey: (change) => this.exclusive(() => redisChangeKey(this.live(), change)),
     readValue: (request) => this.exclusive(async () => {
       const client = this.live();

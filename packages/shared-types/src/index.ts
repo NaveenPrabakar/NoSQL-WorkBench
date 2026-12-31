@@ -260,6 +260,7 @@ export const IPC = {
   redisReadValue: "redis:read-value",
   redisEditSnapshot: "redis:edit-snapshot",
   redisChangeKey: "redis:change-key",
+  redisSetExpiration: "redis:set-expiration",
   redisSelectDatabase: "redis:select-database",
   mongoFind: "mongo:find",
   mongoAggregate: "mongo:aggregate",
@@ -317,6 +318,7 @@ export interface StudioApi {
   redisCatalog(): Promise<Result<RedisDatabaseCatalog>>;
   redisDescribe(key: RedisBytes): Promise<Result<RedisKeyDetails | null>>;
   redisEditSnapshot(key: RedisBytes): Promise<Result<import("./redis").RedisEditSnapshot | null>>;
+  redisSetExpiration(key: RedisBytes, expiration: import("./redis").RedisExpiration): Promise<Result<import("./redis").RedisExpiration | null>>;
   redisChangeKey(change: import("./redis").RedisKeyChange): Promise<Result<null>>;
   redisReadValue(request: RedisValueRequest): Promise<Result<RedisValuePage | null>>;
   redisSelectDatabase(database: number): Promise<Result<number>>;

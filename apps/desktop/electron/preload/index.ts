@@ -48,6 +48,7 @@ const api: StudioApi = {
   redisScan: (request) => ipcRenderer.invoke(IPC.redisScan, request),
   redisCatalog: () => ipcRenderer.invoke(IPC.redisCatalog),
   redisEditSnapshot: (key) => ipcRenderer.invoke(IPC.redisEditSnapshot, key),
+  redisSetExpiration: (key, expiration) => ipcRenderer.invoke(IPC.redisSetExpiration, key, expiration),
   redisChangeKey: (change) => ipcRenderer.invoke(IPC.redisChangeKey, change),
   redisReadValue: (request) => ipcRenderer.invoke(IPC.redisReadValue, request),
   redisDescribe: (key) => ipcRenderer.invoke(IPC.redisDescribe, key),
