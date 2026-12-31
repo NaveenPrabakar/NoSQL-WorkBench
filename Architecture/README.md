@@ -6,7 +6,8 @@
 
 - [DynamoDB architecture and guide](./DynamoDB/README.md)
 - [MongoDB architecture and guide](./MongoDB/README.md)
-- [Redis contracts and connection profiles](./Redis/README.md)
+- [Redis architecture and guide](./Redis/README.md)
+- [Cassandra planned architecture and roadmap](./Cassandra/README.md)
 
 ## Shared runtime
 
@@ -19,8 +20,10 @@ flowchart LR
     Service --> Core[DatabaseAdapter registry]
     Core --> Dynamo[DynamoDB adapter]
     Core --> Mongo[MongoDB adapter]
+    Core --> Redis[Redis adapter]
     Dynamo --> D[(DynamoDB)]
     Mongo --> M[(MongoDB)]
+    Redis --> R[(Redis)]
     Service --> Store[(Application data)]
 ```
 
@@ -38,6 +41,7 @@ The desktop and web runtimes share the service and database adapters. The servic
 | `packages/shared-types` | Shared data contracts |
 | `packages/dynamodb-adapter` | DynamoDB implementation |
 | `packages/mongodb-adapter` | MongoDB implementation |
+| `packages/redis-adapter` | Redis implementation |
 
 ## Deployment diagrams
 

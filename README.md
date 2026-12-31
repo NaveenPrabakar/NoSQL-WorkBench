@@ -4,7 +4,7 @@
   <img src="./Images/logo.png" alt="NoSQL Studio logo" width="520">
 </p>
 
-A desktop and Docker workbench for exploring and managing DynamoDB and MongoDB.
+A desktop and Docker workbench for exploring and managing NoSQL databases.
 
 ```mermaid
 flowchart LR
@@ -12,8 +12,10 @@ flowchart LR
     Runtime --> Core[Database core and service]
     Core --> Dynamo[DynamoDB adapter]
     Core --> Mongo[MongoDB adapter]
+    Core --> Redis[Redis adapter]
     Dynamo --> D[(DynamoDB)]
     Mongo --> M[(MongoDB)]
+    Redis --> R[(Redis)]
 ```
 
 ## Supported databases
@@ -22,6 +24,25 @@ flowchart LR
 |---|---|---|
 | DynamoDB | Tables, items, PartiQL, indexes, backups and recovery | [DynamoDB architecture and guide](./Architecture/DynamoDB/README.md) |
 | MongoDB | Databases, collections, documents, JSON filters, aggregation and indexes | [MongoDB architecture and guide](./Architecture/MongoDB/README.md) |
+| Redis | Key browsing, typed values, expiration and Streams inspection | [Redis architecture and guide](./Architecture/Redis/README.md) |
+
+## Vision and roadmap
+
+NoSQL Studio aims to provide a unified workbench across NoSQL data models while preserving each engine’s native concepts and workflows.
+
+| Data model | Examples | Direction |
+|---|---|---|
+| Document | MongoDB | Supported |
+| Key-value | DynamoDB, Redis | Supported |
+| Wide-column | Apache Cassandra | [Planned project](https://github.com/users/NaveenPrabakar/projects/6) |
+| Graph | Neo4j, JanusGraph | Future direction |
+| Vector | Qdrant, Milvus | Future direction |
+| Time-series | InfluxDB | Future direction |
+| Search and retrieval | OpenSearch | Future direction |
+
+Models overlap. DynamoDB also supports document attributes, and several engines offer vector, graph or time-series features alongside their primary model. The roadmap describes desired coverage and does not imply that every listed engine or feature is implemented.
+
+The [Cassandra roadmap](./Architecture/Cassandra/README.md) tracks planned support.
 
 For the shared runtime, adapter interface and repository structure, see [Architecture](./Architecture/README.md).
 
