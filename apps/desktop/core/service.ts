@@ -502,6 +502,16 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     return null;
   }),
   redisEditSnapshot: (key) => wrap(async () => requireRedisKeyspace(live()).editSnapshot(redisByteSchema.parse(key))),
+  redisInspectStream: (request) => wrap(async () => {
+    const parsed = z.object({ key: redisByteSchema, start: z.string().max(41).optional(), end: z.string().max(41).optional(),
+      afterId: z.string().max(41).optional(), count: z.number().int().min(1).max(500) }).parse(request);
+    return requireRedisKeyspace(live()).inspectStream(parsed);
+  }),
+  redisStreamPending: (request) => wrap(async () => {
+    const parsed = z.object({ key: redisByteSchema, group: redisByteSchema, afterId: z.string().max(41).optional(),
+      count: z.number().int().min(1).max(500) }).parse(request);
+    return requireRedisKeyspace(live()).streamPending(parsed);
+  }),
   redisSetExpiration: (key, expiration) => wrap(async () => {
     const operations = requireRedisKeyspace(writable());
     const name = redisByteSchema.parse(key);
