@@ -1,3 +1,4 @@
+import { RedisKeyEditor } from "./RedisKeyEditor";
 import { RedisValueView } from "./RedisValueView";
 import { useEffect, useState } from "react";
 import { KeyRound, RefreshCw } from "lucide-react";
@@ -7,6 +8,8 @@ import { useApp } from "../../stores/app";
 import { redisKeyLabel } from "../browser/redisBrowserState";
 
 export function RedisKeyTab({ item }: { item: RedisKeyRef }) {
+  const readOnly = useApp((s) => s.connection?.readOnly ?? true);
+  const [editor, setEditor] = useState<"edit" | "delete" | null>(null);
   const database = useApp((s) => s.connection?.redis?.database);
   const [details, setDetails] = useState<RedisKeyDetails | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +38,11 @@ export function RedisKeyTab({ item }: { item: RedisKeyRef }) {
             <dt className="text-muted">Size</dt><dd>{details.size === undefined ? "Unavailable" : `${details.size.toLocaleString()} ${details.type === "string" ? "bytes" : "entries"}`}</dd>
             <dt className="text-muted">Expiration</dt><dd>{details.expiration.kind === "persistent" ? "No expiration" : `${details.expiration.ttlMs.toLocaleString()} ms remaining`}</dd>
           </dl>}
+      {details && details.type !== "unsupported" && !readOnly && <div className="mt-3 flex gap-2">
+        <button onClick={() => setEditor("edit")} className="rounded border border-border px-3 py-1">Edit value</button>
+        <button onClick={() => setEditor("delete")} className="rounded border border-border px-3 py-1 text-danger">Delete key</button>
+      </div>}
+      {editor && <RedisKeyEditor itemKey={item.key} mode={editor} onClose={() => setEditor(null)} onChanged={() => setRefresh((n) => n + 1)} />}
       {details && (details.type === "unsupported" ? <p className="mt-4 text-muted">This Redis key type is not supported.</p> : <RedisValueView keyBytes={item.key} type={details.type} refresh={refresh} />)}
     </div>
   );

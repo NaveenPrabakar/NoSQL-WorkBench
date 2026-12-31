@@ -1,3 +1,4 @@
+import { redisEditSnapshot, redisChangeKey } from "./edit";
 import { RedisValueReader } from "./values";
 import { createClient, RESP_TYPES } from "redis";
 import { RedisDatabaseAdapter } from "@nosql-studio/database-core";
@@ -70,6 +71,8 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
     }),
     scan: (request) => this.exclusive(() => this.scanKeys(request)),
     describe: (key) => this.exclusive(() => this.describeKey(key)),
+    editSnapshot: (key) => this.exclusive(() => redisEditSnapshot(this.live(), key)),
+    changeKey: (change) => this.exclusive(() => redisChangeKey(this.live(), change)),
     readValue: (request) => this.exclusive(async () => {
       const client = this.live();
       const type = await client.type(buffer(request.key));

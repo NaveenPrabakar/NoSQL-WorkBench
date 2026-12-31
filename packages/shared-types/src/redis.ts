@@ -23,7 +23,7 @@ export type RedisValueEntry =
 export interface RedisValueRequest { key: RedisBytes; type: RedisKeyType; cursor: string; count?: number }
 export interface RedisValuePage { type: RedisKeyType; entries: RedisValueEntry[]; nextCursor: string | null }
 /** Connection-scoped discovery, available before the full value editor is implemented. */
-export interface RedisKeyspace {
+export interface RedisKeyspace extends RedisEditOperations {
   catalog(): Promise<RedisDatabaseCatalog>;
   scan(request: RedisScanRequest): Promise<RedisScanPage>;
   describe(key: RedisBytes): Promise<RedisKeyDetails | null>;
@@ -31,6 +31,16 @@ export interface RedisKeyspace {
   selectDatabase(database: number): Promise<number>;
 }
 
+export type RedisEditableValue = Exclude<RedisValue, { type: "stream" }> | { type: "stream"; fields: { field: RedisBytes; value: RedisBytes }[] };
+export interface RedisEditSnapshot { key: RedisBytes; type: RedisKeyType; version: string; value: Exclude<RedisValue, { type: "stream" }> | null }
+export type RedisKeyChange =
+  | { kind: "create"; key: RedisBytes; value: RedisEditableValue }
+  | { kind: "replace"; key: RedisBytes; version: string; value: Exclude<RedisEditableValue, { type: "stream" }> }
+  | { kind: "delete"; key: RedisBytes; version: string };
+export interface RedisEditOperations {
+  editSnapshot(key: RedisBytes): Promise<RedisEditSnapshot | null>;
+  changeKey(change: RedisKeyChange): Promise<void>;
+}
 export interface RedisStreamEntry { id: string; fields: { field: RedisBytes; value: RedisBytes }[] }
 export type RedisValue =
   | { type: "string"; value: RedisBytes }
