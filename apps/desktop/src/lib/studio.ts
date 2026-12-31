@@ -99,6 +99,7 @@ const httpStudio: StudioApi = {
   redisScan: (request) => post("/api/redis/scan", request),
   redisCatalog: () => post("/api/redis/catalog"),
   redisEditSnapshot: (key) => post("/api/redis/edit-snapshot", key),
+  redisSetExpiration: (key, expiration) => post("/api/redis/set-expiration", { key, expiration }),
   redisChangeKey: (change) => post("/api/redis/change-key", change),
   redisReadValue: (request) => post("/api/redis/read-value", request),
   redisDescribe: (key) => post("/api/redis/describe", key),

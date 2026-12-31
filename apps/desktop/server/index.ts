@@ -238,6 +238,7 @@ app.post("/api/mongo/catalog", route(async (req, res) => res.json(await studioSe
 app.post("/api/redis/scan", route(async (req, res) => res.json(await studioService.redisScan(req.body))));
 app.post("/api/redis/catalog", route(async (_req, res) => res.json(await studioService.redisCatalog())));
 app.post("/api/redis/edit-snapshot", route(async (req, res) => res.json(await studioService.redisEditSnapshot(req.body))));
+app.post("/api/redis/set-expiration", route(async (req, res) => res.json(await studioService.redisSetExpiration(req.body?.key, req.body?.expiration))));
 app.post("/api/redis/change-key", route(async (req, res) => res.json(await studioService.redisChangeKey(req.body))));
 app.post("/api/redis/read-value", route(async (req, res) => res.json(await studioService.redisReadValue(req.body))));
 app.post("/api/redis/describe", route(async (req, res) => res.json(await studioService.redisDescribe(req.body))));

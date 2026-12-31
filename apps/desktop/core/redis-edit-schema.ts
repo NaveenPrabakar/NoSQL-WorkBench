@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+export const redisExpirationSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("persistent") }),
+  z.object({ kind: z.literal("expires"), ttlMs: z.number().int().min(1).max(9_000_000_000_000_000) }),
+]);
+
 export const redisByteSchema = z.object({
   encoding: z.enum(["utf8", "base64"]),
   data: z.string().max(1_048_576),

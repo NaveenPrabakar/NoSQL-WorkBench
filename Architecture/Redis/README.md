@@ -20,11 +20,15 @@ Enter a Redis glob pattern and choose **Find** to filter on the server. Use **Lo
 
 ## Inspect values
 
-Strings are read in byte chunks, lists by offset, hashes and sets by scan cursor, sorted sets by member and score, and streams by entry ID. Use **Next** and **Previous** to navigate. Scan order may change as data changes. Redis scan counts are hints, so overflow pages are temporarily retained. Refresh the key if a page expires or its type changes. Expiration changes remain planned.
+Strings are read in byte chunks, lists by offset, hashes and sets by scan cursor, sorted sets by member and score, and streams by entry ID. Use **Next** and **Previous** to navigate. Scan order may change as data changes. Redis scan counts are hints, so overflow pages are temporarily retained. Refresh the key if a page expires or its type changes. Expiration can be set, updated or removed on writable connections.
 
 ## Edit keys
 
 Turn off **Read-only** on the connection to create keys in Object Explorer or edit and delete an open key. The JSON editor accepts UTF-8 and base64 byte objects. Replacement preserves the current expiration and checks that the value has not changed since opening. Delete requires confirmation. Streams can be created with one entry and deleted as a whole; existing entries cannot be replaced in this editor. Values larger than 1 MiB or 5,000 entries are outside the editor limit. Redis scripting support is required. Changes are recorded in operation history without restore data.
+
+## Manage expiration
+
+Open a key to view its live remaining TTL or persistent state. On a writable connection, enter a positive duration in milliseconds, seconds, minutes, hours or days and confirm **Set expiration**. Use **Remove expiration** to make the key persistent. The view refreshes after changes, failures and estimated expiration. Missing keys are reported without recreating them. Changes are recorded in operation history.
 
 ## Model
 
