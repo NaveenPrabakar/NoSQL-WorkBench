@@ -1,3 +1,4 @@
+import { RedisStreamInspector } from "./RedisStreamInspector";
 import { RedisExpirationPanel } from "./RedisExpirationPanel";
 import { RedisKeyEditor } from "./RedisKeyEditor";
 import { RedisValueView } from "./RedisValueView";
@@ -47,7 +48,8 @@ export function RedisKeyTab({ item }: { item: RedisKeyRef }) {
         <button onClick={() => setEditor("delete")} className="rounded border border-border px-3 py-1 text-danger">Delete key</button>
       </div>}
       {editor && <RedisKeyEditor itemKey={item.key} mode={editor} onClose={() => setEditor(null)} onChanged={() => setRefresh((n) => n + 1)} />}
-      {details && (details.type === "unsupported" ? <p className="mt-4 text-muted">This Redis key type is not supported.</p> : <RedisValueView keyBytes={item.key} type={details.type} refresh={refresh} />)}
+      {details?.type === "stream" && <RedisStreamInspector keyBytes={item.key} refresh={refresh} />}
+      {details && details.type !== "stream" && (details.type === "unsupported" ? <p className="mt-4 text-muted">This Redis key type is not supported.</p> : <RedisValueView keyBytes={item.key} type={details.type} refresh={refresh} />)}
     </div>
   );
 }

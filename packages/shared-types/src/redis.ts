@@ -23,7 +23,21 @@ export type RedisValueEntry =
 export interface RedisValueRequest { key: RedisBytes; type: RedisKeyType; cursor: string; count?: number }
 export interface RedisValuePage { type: RedisKeyType; entries: RedisValueEntry[]; nextCursor: string | null }
 /** Connection-scoped discovery, available before the full value editor is implemented. */
-export interface RedisKeyspace extends RedisEditOperations {
+export interface RedisStreamInspectRequest { key: RedisBytes; start?: string; end?: string; afterId?: string; count: number }
+export interface RedisStreamGroup {
+  name: RedisBytes; consumers: number; pending: number; lastDeliveredId: string; entriesRead?: number; lag?: number;
+}
+export interface RedisStreamInspection {
+  entries: RedisStreamEntry[]; nextId: string | null; groups: RedisStreamGroup[] | null; groupWarning?: string;
+}
+export interface RedisStreamPendingRequest { key: RedisBytes; group: RedisBytes; afterId?: string; count: number }
+export interface RedisPendingEntry { id: string; consumer: RedisBytes; idleMs: number; deliveries: number }
+export interface RedisPendingPage { entries: RedisPendingEntry[]; nextId: string | null }
+export interface RedisStreamInspector {
+  inspectStream(request: RedisStreamInspectRequest): Promise<RedisStreamInspection>;
+  streamPending(request: RedisStreamPendingRequest): Promise<RedisPendingPage>;
+}
+export interface RedisKeyspace extends RedisEditOperations, RedisStreamInspector {
   catalog(): Promise<RedisDatabaseCatalog>;
   scan(request: RedisScanRequest): Promise<RedisScanPage>;
   describe(key: RedisBytes): Promise<RedisKeyDetails | null>;

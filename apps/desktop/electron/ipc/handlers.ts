@@ -11,6 +11,8 @@ const guard = async <T>(fn: () => Promise<T>): Promise<Result<T>> => {
 export function registerIpc() {
   ipcMain.handle(IPC.redisCatalog, () => studioService.redisCatalog());
   ipcMain.handle(IPC.redisEditSnapshot, (_e, key) => studioService.redisEditSnapshot(key));
+  ipcMain.handle(IPC.redisInspectStream, (_e, request) => studioService.redisInspectStream(request));
+  ipcMain.handle(IPC.redisStreamPending, (_e, request) => studioService.redisStreamPending(request));
   ipcMain.handle(IPC.redisSetExpiration, (_e, key, expiration) => studioService.redisSetExpiration(key, expiration));
   ipcMain.handle(IPC.redisChangeKey, (_e, change) => studioService.redisChangeKey(change));
   ipcMain.handle(IPC.redisReadValue, (_e, request) => studioService.redisReadValue(request));

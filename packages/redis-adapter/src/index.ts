@@ -1,3 +1,4 @@
+import { inspectRedisStream, redisStreamPending } from "./streams";
 import { redisEditSnapshot, redisChangeKey } from "./edit";
 import { RedisValueReader } from "./values";
 import { createClient, RESP_TYPES } from "redis";
@@ -71,6 +72,8 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
     }),
     scan: (request) => this.exclusive(() => this.scanKeys(request)),
     describe: (key) => this.exclusive(() => this.describeKey(key)),
+    inspectStream: (request) => this.exclusive(() => inspectRedisStream(this.live(), request)),
+    streamPending: (request) => this.exclusive(() => redisStreamPending(this.live(), request)),
     editSnapshot: (key) => this.exclusive(() => redisEditSnapshot(this.live(), key)),
     setKeyExpiration: (key, expiration) => this.exclusive(async () => {
       const client = this.live();

@@ -30,6 +30,10 @@ Turn off **Read-only** on the connection to create keys in Object Explorer or ed
 
 Open a key to view its live remaining TTL or persistent state. On a writable connection, enter a positive duration in milliseconds, seconds, minutes, hours or days and confirm **Set expiration**. Use **Remove expiration** to make the key persistent. The view refreshes after changes, failures and estimated expiration. Missing keys are reported without recreating them. Changes are recorded in operation history.
 
+## Inspect streams
+
+Open a stream key to use the read-only Stream inspector. Enter optional inclusive start and end IDs in full milliseconds-sequence form and choose **Read range**. Entries and pending records load in pages of 100, with a display limit of 1,000 each. Select a consumer group to view pending IDs, consumers, idle times and delivery counts. Group metadata may be unavailable on older servers or when the connection lacks the relevant commands. The inspector uses XRANGE, XINFO GROUPS and XPENDING. Exclusive continuation IDs require Redis 6.2 or later.
+
 ## Model
 
 - `RedisConnectionOptions` specifies the logical database number and standalone topology. URI-based connections use the shared connection configuration.
