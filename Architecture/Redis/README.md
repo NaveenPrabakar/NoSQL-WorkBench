@@ -4,13 +4,15 @@
 
 ## Scope
 
-The Redis contract targets standalone Redis. Cluster topology and module-specific types are outside its scope. Connection profiles, database selection and key browsing are available. Key creation, replacement and deletion are available on writable connections.
+The Redis contract targets standalone Redis. Cluster topology and module-specific types are outside its scope. Connection profiles, database selection, key browsing, type-aware editing, expiration management, stream inspection, and JSON/JSONL keyspace transfers are supported.
 
 ## Connection profiles
 
 Open **Connections**, select **Redis**, and enter a host, port and database number. Alternatively, enter a `redis://` or `rediss://` URI. The selected database number overrides the URI path.
 
 Use **Test connection** to check the profile without replacing the active connection. **Connect** opens the profile in the workbench. Saved profiles can be edited, duplicated, imported and exported using the Connections dialog.
+
+The desktop connects directly to Redis. In Docker/browser mode, the web server connects, so the address must resolve from the Studio container. Use `host.docker.internal` for a Redis service reachable through the Docker host gateway, or the Redis service name when both containers share a Compose network. Configure TLS with a `rediss://` URI.
 
 ## Browse keys
 
@@ -42,6 +44,8 @@ Use **Import** on a writable connection to preview and validate records. Existin
 
 Records use the versioned shape `{"version":1,"snapshot":{"key":{"encoding":"utf8","data":"example"},"value":{"type":"string","value":{"encoding":"utf8","data":"hello"}},"expiration":{"kind":"persistent"}}}`. JSON files contain an array of records. JSON Lines files contain one record per line. Redis scripting support is required for import and snapshot export.
 
+Run the Redis integration suite against the pinned local service with `docker compose -p nosql-studio-redis-test --profile redis up -d --wait redis`, then `npm run test:redis`, and finish with `docker compose -p nosql-studio-redis-test --profile redis down`. It listens on `127.0.0.1:6380`; `REDIS_TEST_URI` may select another local instance. CI runs this suite along with the unit tests and desktop and web builds.
+
 ## Model
 
 - `RedisConnectionOptions` specifies the logical database number and standalone topology. URI-based connections use the shared connection configuration.
@@ -51,8 +55,8 @@ Records use the versioned shape `{"version":1,"snapshot":{"key":{"encoding":"utf
 
 ## Adapter boundary
 
-`RedisKeyspace` provides cursor-based key discovery, read-only value paging and database selection. Discovery preserves binary keys, reports unsupported key types, and omits keys that expire during discovery. Redis may return duplicate keys or empty pages before the cursor reaches `0`.
+`RedisKeyspace` provides cursor-based key discovery, value paging, database selection, type-aware edits, expiration management, stream inspection, and transfer operations. Discovery preserves binary keys, reports unsupported key types, and omits keys that expire during discovery. Redis may return duplicate keys or empty pages before the cursor reaches `0`.
 
-`RedisOperations` defines inspection, writes, expiration, stream access and transfer. These operations remain planned for subsequent tickets. `RedisDatabaseAdapter` supplies explicit failures for table, PartiQL, vector and managed recovery operations. The Studio service registers `packages/redis-adapter` for connections and discovery.
+`RedisDatabaseAdapter` supplies explicit failures for table, PartiQL, vector and managed recovery operations. The Studio service registers `packages/redis-adapter` for desktop and web connections. The Redis client is a dependency of that adapter and is included in the Electron and web-server bundles.
 
-`getEngineCapabilities` describes the contract for each engine. These descriptors are independent of runtime adapter registration. Use `requireEngineCapability` or `requireRedisOperations` when selecting an engine-specific operation.
+`getEngineCapabilities` describes the contract for each engine. These descriptors are independent of runtime adapter registration. Use `requireEngineCapability` or `requireRedisKeyspace` when selecting a supported engine-specific operation.

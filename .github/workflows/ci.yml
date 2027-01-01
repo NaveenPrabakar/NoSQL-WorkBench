@@ -30,11 +30,20 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Run Redis integration tests
+        run: |
+          trap 'docker compose -p nosql-studio-redis-test --profile redis down' EXIT
+          docker compose -p nosql-studio-redis-test --profile redis up -d --wait redis
+          npm run test:redis
+
       - name: Run MongoDB integration tests
         run: |
           trap 'docker compose -f tests/mongodb.compose.yml down' EXIT
           docker compose -f tests/mongodb.compose.yml up -d --wait
           npm run test:mongodb
+
+      - name: Build desktop app
+        run: npm run build -w @nosql-studio/desktop
 
       - name: Build web app and server
         run: npm run build:web -w @nosql-studio/desktop
