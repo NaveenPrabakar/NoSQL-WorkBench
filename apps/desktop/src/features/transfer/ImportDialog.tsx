@@ -8,6 +8,7 @@ import { useApp } from "../../stores/app";
 
 export function ImportDialog({ table, onClose, onDone }: { table: string; onClose: () => void; onDone: () => void }) {
   const mongo = useApp((s) => s.connection?.engine === "mongodb");
+  const redis = useApp((s) => s.connection?.engine === "redis");
   const [file, setFile] = useState<UploadInfo | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,7 +31,7 @@ export function ImportDialog({ table, onClose, onDone }: { table: string; onClos
   async function start() {
     if (!file || !preview) return;
     const n = preview.checked - preview.invalid;
-    const collision = mongo ? "Existing identifiers are skipped. New documents receive an identifier when needed." : preview.format === "sql"
+    const collision = redis ? "Existing Redis keys are skipped. Expiration durations start when each key is imported." : mongo ? "Existing identifiers are skipped. New documents receive an identifier when needed." : preview.format === "sql"
       ? "PartiQL INSERT rejects items whose key already exists."
       : "Items whose key already exists will be OVERWRITTEN.";
     if (!confirm(`Write ${preview.truncated ? "at least " : ""}${n.toLocaleString()} items into "${table}"?\n\n${collision}`)) return;
@@ -49,7 +50,8 @@ export function ImportDialog({ table, onClose, onDone }: { table: string; onClos
           <button onClick={onClose} disabled={running} className="rounded-sm p-0.5 hover:bg-border"><X size={14} /></button>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
-          <div className="text-muted">{mongo
+          <div className="text-muted">{redis ? "Accepts Redis transfer records in JSON or JSON Lines. Existing keys are skipped. Each record is limited to 1 MiB and 5,000 entries."
+            : mongo
             ? "Accepts JSON, JSON Lines, or concatenated BSON documents. Extended JSON preserves MongoDB types. Imports insert new documents and skip duplicate identifiers."
             : "Accepts JSON, JSON Lines, concatenated BSON documents, or one DynamoDB PartiQL INSERT INTO … VALUE statement per line. Each record must include this table's key attributes. SQL imports are restricted to INSERT statements for this table."}</div>
           <div className="flex items-center gap-3">

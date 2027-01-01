@@ -1,5 +1,5 @@
 import { inspectRedisStream, redisStreamPending } from "./streams";
-import { redisEditSnapshot, redisChangeKey } from "./edit";
+import { redisEditSnapshot, redisChangeKey, redisImportRecord } from "./edit";
 import { RedisValueReader } from "./values";
 import { createClient, RESP_TYPES } from "redis";
 import { RedisDatabaseAdapter } from "@nosql-studio/database-core";
@@ -63,6 +63,7 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
   private client: ReturnType<typeof createClient> | null = null;
   private pending: Promise<void> = Promise.resolve();
   private database = 0;
+  private revision = 0;
   private values = new RedisValueReader();
   readonly redisKeyspace: RedisKeyspace = {
     catalog: () => this.exclusive(async () => {
@@ -74,6 +75,12 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
     describe: (key) => this.exclusive(() => this.describeKey(key)),
     inspectStream: (request) => this.exclusive(() => inspectRedisStream(this.live(), request)),
     streamPending: (request) => this.exclusive(() => redisStreamPending(this.live(), request)),
+    transferScope: () => this.exclusive(async () => { this.live(); return String(this.revision); }),
+    assertTransferScope: (scope) => this.exclusive(async () => { this.live(); this.checkTransferScope(scope); }),
+    importRecord: (record, scope) => this.exclusive(() => {
+      this.checkTransferScope(scope);
+      return redisImportRecord(this.live(), record);
+    }),
     editSnapshot: (key) => this.exclusive(() => redisEditSnapshot(this.live(), key)),
     setKeyExpiration: (key, expiration) => this.exclusive(async () => {
       const client = this.live();
@@ -99,6 +106,7 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
       if (!Number.isSafeInteger(database) || database < 0 || database > 2147483647) throw new Error("Choose a valid Redis database number.");
       await this.live().select(database);
       this.values.clear();
+      this.revision++;
       this.database = database;
       return database;
     }),
@@ -116,7 +124,12 @@ export class RedisDbAdapter extends RedisDatabaseAdapter {
     return this.client;
   }
 
+  private checkTransferScope(scope: string): void {
+    if (scope !== String(this.revision)) throw new Error("The selected Redis database changed. Start the transfer again.");
+  }
+
   private close(): void {
+    this.revision++;
     this.values.clear();
     const client = this.client;
     this.client = null;

@@ -8,6 +8,23 @@ const config: ConnectionConfig = {
   host: "127.0.0.1", port: 6379, redis: { database: 0, topology: "standalone" },
 };
 
+test("transfers stop when the selected database changes", async () => {
+  const client = {
+    isOpen: false, isReady: false, on() {},
+    async connect() { this.isOpen = this.isReady = true; },
+    async ping() {}, async select() {},
+    destroy() { this.isOpen = this.isReady = false; },
+  };
+  const factory = (() => client) as unknown as NonNullable<ConstructorParameters<typeof RedisDbAdapter>[0]>;
+  const adapter = new RedisDbAdapter(factory);
+  await adapter.connect(config);
+  const scope = await adapter.redisKeyspace.transferScope();
+  await adapter.redisKeyspace.assertTransferScope(scope);
+  await adapter.redisKeyspace.selectDatabase(1);
+  await assert.rejects(adapter.redisKeyspace.assertTransferScope(scope), /database changed/);
+  await adapter.disconnect();
+});
+
 test("database catalog includes the selected empty database and orders available databases", () => {
   const catalog = parseRedisKeyspaceInfo("# Keyspace\r\ndb10:keys=4,expires=1,avg_ttl=100\r\ndb2:keys=9,expires=0,avg_ttl=0\r\n", 0);
   assert.deepEqual(catalog.databases, [{ number: 0, keys: 0 }, { number: 2, keys: 9, expires: 0 }, { number: 10, keys: 4, expires: 1 }]);

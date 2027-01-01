@@ -34,6 +34,14 @@ Open a key to view its live remaining TTL or persistent state. On a writable con
 
 Open a stream key to use the read-only Stream inspector. Enter optional inclusive start and end IDs in full milliseconds-sequence form and choose **Read range**. Entries and pending records load in pages of 100, with a display limit of 1,000 each. Select a consumer group to view pending IDs, consumers, idle times and delivery counts. Group metadata may be unavailable on older servers or when the connection lacks the relevant commands. The inspector uses XRANGE, XINFO GROUPS and XPENDING. Exclusive continuation IDs require Redis 6.2 or later.
 
+## Import and export
+
+Use **Export** in Object Explorer to write JSON or JSON Lines for keys matching the current pattern. Set a limit of up to 100,000 keys. The job reports failed keys and can be cancelled. A record is limited to 1 MiB and 5,000 collection entries. Keys that change during stream export or cannot be represented are skipped with a reported failure.
+
+Use **Import** on a writable connection to preview and validate records. Existing keys are skipped. Binary values use base64, and expiration durations start when each key is imported. Stream entry IDs are preserved, but consumer groups, pending entries and other stream metadata are not transferred. Empty streams and infinite sorted-set scores cannot be transferred.
+
+Records use the versioned shape `{"version":1,"snapshot":{"key":{"encoding":"utf8","data":"example"},"value":{"type":"string","value":{"encoding":"utf8","data":"hello"}},"expiration":{"kind":"persistent"}}}`. JSON files contain an array of records. JSON Lines files contain one record per line. Redis scripting support is required for import and snapshot export.
+
 ## Model
 
 - `RedisConnectionOptions` specifies the logical database number and standalone topology. URI-based connections use the shared connection configuration.

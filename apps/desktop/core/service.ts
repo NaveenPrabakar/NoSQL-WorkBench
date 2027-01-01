@@ -122,6 +122,7 @@ const ExportSchema = z.object({
   format: z.enum(["json", "jsonl", "csv", "bson", "sql"]),
   maxRows: z.number().int().positive().optional(),
   source: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("redis"), pattern: redisByteSchema.optional() }),
     z.object({ kind: z.literal("mongo"), collection: z.string().min(1).max(255), filter: z.string().max(16384).optional(),
       sort: z.string().max(16384).optional(), projection: z.string().max(16384).optional() }),
     z.object({ kind: z.literal("query"), request: z.object({
@@ -631,7 +632,11 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     wrap(async () => {
       const req = ExportSchema.parse(raw) as ExportRequest;
       const a = live();
-      if (a.engine === "mongodb") {
+      if (a.engine === "redis") {
+        if (req.source.kind !== "redis" || !["json", "jsonl"].includes(req.format) || !req.maxRows || req.maxRows > 100_000)
+          throw new Error("Redis exports require JSON or JSONL and a key limit between 1 and 100,000.");
+      } else if (req.source.kind === "redis") throw new Error("Redis export requires a Redis connection.");
+      else if (a.engine === "mongodb") {
         if (req.source.kind !== "mongo" || !["json", "jsonl", "bson"].includes(req.format))
           throw new Error("MongoDB exports require a collection and JSON, JSONL, or BSON format.");
         if (!req.maxRows || req.maxRows > 1_000_000) throw new Error("Set a maximum of 1,000,000 documents for MongoDB export.");
@@ -646,21 +651,21 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     wrap(async () => {
       const t = z.string().min(1).parse(table);
       const a = live();
-      const keys = a.engine === "mongodb" ? [] : (await a.describeTable(t)).keys.map((k) => k.name);
-      return transfer.previewImport(z.string().min(1).parse(uploadId), keys, t, a.engine === "mongodb");
+      const keys = a.engine === "mongodb" || a.engine === "redis" ? [] : (await a.describeTable(t)).keys.map((k) => k.name);
+      return transfer.previewImport(z.string().min(1).parse(uploadId), keys, t, a.engine === "mongodb", a.engine === "redis");
     }),
   startImport: (uploadId, table) =>
     wrap(async () => {
       const a = writable(); // imports write, so read-only connections are refused here too
       const t = z.string().min(1).parse(table);
-      const keys = a.engine === "mongodb" ? [] : (await a.describeTable(t)).keys.map((k) => k.name);
+      const keys = a.engine === "mongodb" || a.engine === "redis" ? [] : (await a.describeTable(t)).keys.map((k) => k.name);
       const conn = current;
       const done = (st: JobStatus) =>
         record({
           kind: "import", table: t, ok: st.state === "done",
           summary: `Imported ${st.rows.toLocaleString()} items into ${t} from ${st.fileName ?? "a file"}${st.failed ? `, ${st.failed.toLocaleString()} skipped or failed` : ""}`,
           error: st.state === "cancelled" ? `Cancelled (${st.rows} items had already been written)` : st.error,
-          ms: (st.endedAt ?? Date.now()) - st.startedAt, details: { file: st.fileName, written: st.rows, failed: st.failed, firstProblem: st.note, state: st.state },
+          ms: (st.endedAt ?? Date.now()) - st.startedAt, details: { file: st.fileName, written: st.rows, skipped: st.skipped, failed: st.failed, firstProblem: st.note, state: st.state },
         }, conn);
       return { jobId: transfer.startImport(a, t, keys, z.string().min(1).parse(uploadId), done).id };
     }),

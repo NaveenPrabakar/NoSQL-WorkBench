@@ -16,9 +16,10 @@ const FORMATS: [ExportFormat, string][] = [
 
 export function ExportDialog({ source, name, onClose }: { source: ExportSource; name: string; onClose: () => void }) {
   const mongo = source.kind === "mongo";
+  const redis = source.kind === "redis";
   const { data: tableDetails } = useTableDetails(source.kind === "query" ? source.request.table : null);
   const [format, setFormat] = useState<ExportFormat>("json");
-  const [maxRows, setMaxRows] = useState(mongo ? "10000" : "");
+  const [maxRows, setMaxRows] = useState(redis ? "1000" : mongo ? "10000" : "");
   const [saved, setSaved] = useState(false);
   const { job, error, setError, track, cancel, reset } = useJob();
   const running = job?.state === "running";
@@ -27,6 +28,7 @@ export function ExportDialog({ source, name, onClose }: { source: ExportSource; 
   async function start() {
     setError(null); setSaved(false);
     const n = maxRows.trim() ? Number(maxRows) : undefined;
+    if (redis && (n === undefined || n > 100_000)) return setError("Set a limit of at most 100,000 keys.");
     if (mongo && (n === undefined || n > 1_000_000)) return setError("Set a limit of at most 1,000,000 documents.");
     if (n !== undefined && (!Number.isInteger(n) || n < 1)) return setError("Max rows must be a whole number, or blank for everything.");
     if (n === undefined) {
@@ -49,12 +51,13 @@ export function ExportDialog({ source, name, onClose }: { source: ExportSource; 
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/50">
       <div className="w-[520px] border border-border bg-panel shadow-xl">
         <div className="flex items-center justify-between border-b border-border bg-raised px-3 py-1.5 font-medium">
-          Export {source.kind === "query" || mongo ? `“${name}”` : "query results"}
+          Export {source.kind === "query" || mongo || redis ? `“${name}”` : "query results"}
           <button onClick={onClose} disabled={running} className="rounded-sm p-0.5 hover:bg-border"><X size={14} /></button>
         </div>
         <div className="space-y-3 p-4">
           <div className="text-muted">
-            {mongo ? "Exports documents matching the current filter, sort, and projection. Extended JSON preserves BSON types."
+            {redis ? "Exports keys matching the current pattern as typed records. Stream entries retain IDs, but consumer groups and pending state are not included. Oversized or changing keys are reported as failed."
+              : mongo ? "Exports documents matching the current filter, sort, and projection. Extended JSON preserves BSON types."
               : <>{source.kind === "query" ? "Exports every item matching the current scan or query, across all pages." : "Exports every row this SELECT returns, across all pages."}{" "}
                 A large export uses read capacity. Max rows caps exported results, not total items evaluated or capacity consumed.</>}
           </div>
@@ -68,15 +71,15 @@ export function ExportDialog({ source, name, onClose }: { source: ExportSource; 
           {format === "sql" && <div className="rounded-sm bg-amber-500/10 p-2 text-[12px] text-amber-500">PartiQL cannot represent DynamoDB binary attributes. This format exports INSERT statements for the selected table; unsupported values stop the export with an error.</div>}
           <div className="grid grid-cols-[1fr_130px] gap-3">
             <label><span className="text-muted">Format</span>
-              <select className="mt-0.5 w-full" value={format} disabled={running} onChange={(e) => setFormat(e.target.value as ExportFormat)}>{FORMATS.filter(([v]) => !mongo || ["json", "jsonl", "bson"].includes(v)).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <select className="mt-0.5 w-full" value={format} disabled={running} onChange={(e) => setFormat(e.target.value as ExportFormat)}>{FORMATS.filter(([v]) => redis ? ["json", "jsonl"].includes(v) : !mongo || ["json", "jsonl", "bson"].includes(v)).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             </label>
-            <label><span className="text-muted">Max rows</span><input className="mt-0.5 w-full" placeholder="all" disabled={running} value={maxRows} onChange={(e) => setMaxRows(e.target.value)} /></label>
+            <label><span className="text-muted">{redis ? "Max keys" : "Max rows"}</span><input className="mt-0.5 w-full" placeholder="all" disabled={running} value={maxRows} onChange={(e) => setMaxRows(e.target.value)} /></label>
           </div>
 
           {job && (
             <div className="space-y-1.5 rounded-sm border border-border bg-bg/40 p-3">
               <div>{job.state === "running" ? "Exporting…" : job.state === "done" ? "Export complete" : job.state === "cancelled" ? "Cancelled" : "Export failed"}
-                {" "}<span className="text-muted">{job.rows.toLocaleString()} rows · {fmtBytes(job.bytes)}{job.scanned != null && job.scanned > 0 ? ` · ${job.scanned.toLocaleString()} scanned` : ""}{job.capacity ? ` · ${job.capacity.toFixed(1)} RCU` : ""}</span></div>
+                {" "}<span className="text-muted">{job.rows.toLocaleString()} {redis ? "keys" : "rows"} · {fmtBytes(job.bytes)}{job.failed ? ` · ${job.failed.toLocaleString()} failed` : ""}{job.scanned != null && job.scanned > 0 ? ` · ${job.scanned.toLocaleString()} scanned` : ""}{job.capacity ? ` · ${job.capacity.toFixed(1)} RCU` : ""}</span></div>
               {running && <div className="h-1.5 overflow-hidden rounded-sm bg-border"><div className="h-full w-1/3 animate-pulse bg-accent" /></div>}
               {job.error && <div className="text-danger">{job.error}</div>}
               {job.note && <div className="text-muted">{job.note}</div>}

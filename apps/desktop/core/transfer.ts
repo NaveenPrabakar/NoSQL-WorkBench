@@ -6,10 +6,12 @@ import crypto from "node:crypto";
 import readline from "node:readline";
 import { once } from "node:events";
 import type { DatabaseAdapter } from "@nosql-studio/database-core";
-import type { ExportFormat, ExportRequest, ImportPreview, Item, JobStatus, UploadInfo } from "@nosql-studio/shared-types";
+import type { ExportFormat, ExportRequest, ImportPreview, Item, JobStatus, UploadInfo, RedisKeyRef, RedisTransferRecord, RedisStreamEntry } from "@nosql-studio/shared-types";
+import { requireRedisKeyspace } from "@nosql-studio/database-core";
 import { decodeBsonDocument, encodeBsonDocument, encodePartiqlInsert, parsePartiqlInsert } from "./transfer-formats";
 import { BSON } from "mongodb";
 import { mongoJson, mongoPreview, readMongoRecords } from "./mongo-transfer-formats";
+import { parseRedisRecord, readRedisRecords } from "./redis-transfer-formats";
 
 // Exports and imports run as background jobs that stream through temp files, so big tables never sit in memory.
 const dir = path.join(os.tmpdir(), "nosql-studio");
@@ -104,7 +106,7 @@ export function startExport(adapter: DatabaseAdapter, req: ExportRequest): JobSt
   const ext = req.format === "csv" ? "csv" : req.format === "json" ? "json" : req.format === "bson" ? "bson" : req.format === "sql" ? "sql" : "jsonl";
   if (req.format === "sql" && !exportTable(req.source)) throw new Error("SQL export needs a SELECT statement with a recognizable table name.");
   const job = newJob("export", `${safeName(req.name)}.${ext}`);
-  (req.source.kind === "mongo" ? runMongoExport(adapter, req, job) : runExport(adapter, req, job)).catch((e) => finish(job, e));
+  (req.source.kind === "redis" ? runRedisExport(adapter, req, job) : req.source.kind === "mongo" ? runMongoExport(adapter, req, job) : runExport(adapter, req, job)).catch((e) => finish(job, e));
   return { ...job.status };
 }
 
@@ -137,6 +139,87 @@ async function runMongoExport(adapter: DatabaseAdapter, req: ExportRequest, job:
     await fsp.rm(out, { force: true }).catch(() => {});
     finish(job, e);
   }
+}
+
+async function redisRecord(adapter: DatabaseAdapter, ref: RedisKeyRef, signal: AbortSignal): Promise<RedisTransferRecord> {
+  if (ref.type === "unsupported") throw new Error("Unsupported Redis key type.");
+  const space = requireRedisKeyspace(adapter);
+  const snapshot = await space.editSnapshot(ref.key);
+  if (!snapshot || snapshot.type !== ref.type) throw new Error("Key disappeared or changed type.");
+  let value = snapshot.value;
+  if (snapshot.type === "stream") {
+    const entries: RedisStreamEntry[] = [];
+    let cursor = "0";
+    do {
+      if (signal.aborted) throw new Error(CANCELLED);
+      const page = await space.readValue({ key: ref.key, type: "stream", cursor, count: 100 });
+      if (!page) throw new Error("Stream disappeared.");
+      for (const entry of page.entries) {
+        if (entry.kind !== "stream") throw new Error("Stream type changed.");
+        entries.push({ id: entry.id, fields: entry.fields });
+      }
+      if (entries.length > 5000 || Buffer.byteLength(JSON.stringify(entries)) > 1_048_576) throw new Error("Stream exceeds the transfer record limit.");
+      cursor = page.nextCursor ?? "0";
+    } while (cursor !== "0");
+    if (!entries.length) throw new Error("Empty streams cannot be recreated by this transfer format.");
+    value = null;
+    const latest = await space.editSnapshot(ref.key);
+    if (!latest || latest.version !== snapshot.version) throw new Error("Stream changed during export.");
+    const details = await space.describe(ref.key);
+    if (!details || details.type !== "stream") throw new Error("Stream disappeared.");
+    const parsed = parseRedisRecord({ version: 1, snapshot: { key: ref.key, value: { type: "stream", entries }, expiration: details.expiration } });
+    if ("error" in parsed) throw new Error(parsed.error);
+    return parsed.record;
+  }
+  if (!value) throw new Error("This value cannot be represented in the transfer format.");
+  const details = await space.describe(ref.key);
+  if (!details || details.type !== ref.type) throw new Error("Key disappeared or changed type.");
+  const parsed = parseRedisRecord({ version: 1, snapshot: { key: ref.key, value, expiration: details.expiration } });
+  if ("error" in parsed) throw new Error(parsed.error);
+  return parsed.record;
+}
+
+async function runRedisExport(adapter: DatabaseAdapter, req: ExportRequest, job: Job) {
+  if (req.source.kind !== "redis" || !req.maxRows || !["json", "jsonl"].includes(req.format)) throw new Error("Invalid Redis export request.");
+  const space = requireRedisKeyspace(adapter);
+  const scope = await space.transferScope();
+  const out = path.join(dir, `${job.status.id}.out`), ws = openOut(out);
+  const { status, abort } = job;
+  const seen = new Set<string>();
+  status.scanned = 0;
+  try {
+    if (req.format === "json") await write(ws, "[\n");
+    let cursor = "0";
+    do {
+      if (abort.signal.aborted) throw new Error(CANCELLED);
+      await space.assertTransferScope(scope);
+      const page = await space.scan({ cursor, pattern: req.source.pattern, count: 100 });
+      for (const ref of page.keys) {
+        if (abort.signal.aborted) throw new Error(CANCELLED);
+        const id = JSON.stringify(ref.key);
+        if (seen.has(id)) continue;
+        if (seen.size >= req.maxRows) { status.note = "Key limit reached. More matching keys may exist."; break; }
+        seen.add(id); status.scanned = seen.size;
+        try {
+          const record = await redisRecord(adapter, ref, abort.signal);
+          await space.assertTransferScope(scope);
+          const line = JSON.stringify(record);
+          await write(ws, req.format === "json" ? (status.rows ? ",\n" : "") + line : line + "\n");
+          status.rows++; status.bytes += Buffer.byteLength(line);
+        } catch (e) {
+          if (abort.signal.aborted) throw new Error(CANCELLED);
+          await space.assertTransferScope(scope);
+          status.failed++; status.note ??= e instanceof Error ? e.message : String(e);
+        }
+      }
+      cursor = page.nextCursor;
+    } while (cursor !== "0" && seen.size < req.maxRows);
+    if (cursor !== "0") status.note ??= "Key limit reached. More matching keys may exist.";
+    if (abort.signal.aborted) throw new Error(CANCELLED);
+    if (req.format === "json") await write(ws, "\n]\n");
+    await closeStream(ws);
+    status.bytes = (await fsp.stat(out)).size; job.file = out; finish(job);
+  } catch (e) { ws.destroy(); await fsp.rm(out, { force: true }).catch(() => {}); finish(job, e); }
 }
 
 async function runExport(adapter: DatabaseAdapter, req: ExportRequest, job: Job) {
@@ -189,6 +272,7 @@ async function runExport(adapter: DatabaseAdapter, req: ExportRequest, job: Job)
 function exportTable(source: ExportRequest["source"]): string | undefined {
   if (source.kind === "query") return source.request.table;
   if (source.kind === "mongo") return source.collection;
+  if (source.kind === "redis") return undefined;
   const sql = source.statement.replace(/'(?:''|[^'])*'/g, "''").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\r\n]*/g, " ");
   const match = /\bfrom\s+("[^"]+"|[A-Za-z_][\w.$-]*)/i.exec(sql);
   return match?.[1].replace(/^"|"$/g, "").replace(/""/g, '"');
@@ -347,8 +431,29 @@ function mongoFormat(up: Upload): "json" | "jsonl" | "bson" {
   throw new Error("MongoDB imports accept JSON, JSONL, or BSON files.");
 }
 
-export async function previewImport(uploadId: string, keyNames: string[], table?: string, mongo = false): Promise<ImportPreview> {
+function redisFormat(up: Upload): "json" | "jsonl" {
+  const ext = path.extname(up.name).toLowerCase();
+  if (ext === ".json") return "json";
+  if (ext === ".jsonl" || ext === ".ndjson") return "jsonl";
+  throw new Error("Redis imports accept JSON or JSON Lines files.");
+}
+
+export async function previewImport(uploadId: string, keyNames: string[], table?: string, mongo = false, redis = false): Promise<ImportPreview> {
   const up = getUpload(uploadId);
+  if (redis) {
+    const format = redisFormat(up);
+    const sample: Item[] = [], problems: string[] = [];
+    let checked = 0, invalid = 0, truncated = false;
+    try {
+      for await (const entry of readRedisRecords(up.path, format)) {
+        if (checked >= 10_000) { truncated = true; break; }
+        checked++;
+        if ("error" in entry) { invalid++; if (problems.length < 5) problems.push(`Record ${checked}: ${entry.error}`); }
+        else if (sample.length < 5) sample.push({ key: entry.record.snapshot.key, type: entry.record.snapshot.value.type, expiration: entry.record.snapshot.expiration });
+      }
+    } catch (e) { checked++; invalid++; problems.push(e instanceof Error ? e.message : String(e)); }
+    return { format, sample, checked, invalid, problems, truncated };
+  }
   if (mongo) {
     const format = mongoFormat(up);
     const sample: Item[] = [], problems: string[] = [];
@@ -385,9 +490,43 @@ export function startImport(adapter: DatabaseAdapter, table: string, keyNames: s
   const up = getUpload(uploadId);
   const job = newJob("import", up.name);
   job.onDone = onDone;
-  (adapter.engine === "mongodb" ? runMongoImport(adapter, table, up, uploadId, job) :
+  (adapter.engine === "redis" ? runRedisImport(adapter, up, uploadId, job) : adapter.engine === "mongodb" ? runMongoImport(adapter, table, up, uploadId, job) :
     runImport(adapter, table, keyNames, up, uploadId, job)).catch((e) => finish(job, e));
   return { ...job.status };
+}
+
+async function runRedisImport(adapter: DatabaseAdapter, up: Upload, uploadId: string, job: Job) {
+  const { status, abort } = job;
+  const space = requireRedisKeyspace(adapter);
+  const scope = await space.transferScope();
+  status.skipped = 0;
+  let n = 0;
+  try {
+    for await (const entry of readRedisRecords(up.path, redisFormat(up))) {
+      if (abort.signal.aborted) throw new Error(CANCELLED);
+      n++;
+      if ("error" in entry) { status.failed++; status.note ??= `Record ${n}: ${entry.error}`; continue; }
+      try {
+        const result = await space.importRecord(entry.record, scope);
+        if (result === "inserted") status.rows++; else status.skipped++;
+      } catch (e) {
+        await space.assertTransferScope(scope);
+        status.failed++; status.note ??= `Record ${n}: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+    if (abort.signal.aborted) throw new Error(CANCELLED);
+    finish(job);
+  } catch (e) {
+    if (!abort.signal.aborted && (e instanceof Error ? e.message : String(e)) !== CANCELLED) {
+      status.failed++;
+      status.note ??= e instanceof Error ? e.message : String(e);
+    }
+    finish(job, e);
+  }
+  finally {
+    if (up.temp) await fsp.rm(up.path, { force: true }).catch(() => undefined);
+    uploads.delete(uploadId);
+  }
 }
 
 async function runMongoImport(adapter: DatabaseAdapter, table: string, up: Upload, uploadId: string, job: Job) {
