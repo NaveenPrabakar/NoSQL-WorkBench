@@ -3,7 +3,7 @@ import { useApp } from "../stores/app";
 export function StatusBar() {
   const { connection, activeTab, stats } = useApp();
   const s = activeTab ? stats[activeTab] : undefined;
-  const engine = connection?.engine === "redis" ? "Redis" : connection?.engine === "mongodb" ? "MongoDB" : "DynamoDB";
+  const engine = connection?.engine === "redis" ? "Redis" : connection?.engine === "mongodb" ? "MongoDB" : connection?.engine === "cassandra" ? "Cassandra" : "DynamoDB";
   return (
     <footer className="studio-chrome flex h-7 shrink-0 items-center justify-between gap-3 px-3 text-[11px]">
       <span className="flex min-w-0 items-center gap-2">

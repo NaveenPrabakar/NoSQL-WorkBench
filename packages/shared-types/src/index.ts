@@ -4,7 +4,7 @@ export * from "./redis";
 export * from "./cassandra";
 
 export type Engine = "dynamodb" | "mongodb" | "redis" | "cassandra";
-export type AuthMethod = "profile" | "keys" | "local" | "default" | "uri";
+export type AuthMethod = "profile" | "keys" | "local" | "default" | "uri" | "none" | "usernamePassword";
 export type Environment = "development" | "staging" | "production";
 
 export interface SshTunnelConfig {
@@ -35,6 +35,7 @@ export interface ConnectionConfig {
   connectionString?: string;
   redis?: RedisConnectionOptions;
   cassandra?: CassandraConnectionOptions;
+  cassandraCredentials?: import("./cassandra").CassandraCredentials;
   database?: string;
   host?: string;
   port?: number;
@@ -47,7 +48,12 @@ export interface ConnectionConfig {
   readOnly?: boolean; // defaults to true: writes are blocked server-side
   allowSchemaChanges?: boolean; // defaults to false; only honoured when readOnly is off
 }
-export type CassandraConnectionConfig = ConnectionConfig & { engine: "cassandra"; cassandra: CassandraConnectionOptions };
+export type CassandraConnectionConfig = Omit<ConnectionConfig, "engine" | "auth"> & {
+  engine: "cassandra";
+  auth: import("./cassandra").CassandraAuthMethod;
+  cassandra: CassandraConnectionOptions;
+  cassandraCredentials?: import("./cassandra").CassandraCredentials;
+};
 
 /** What the renderer is allowed to see about a connection (no secrets). */
 export type ConnectionSummary = Pick<ConnectionConfig, "id" | "name" | "engine" | "region" | "endpoint" | "database" | "host" | "port" | "tlsEnabled" | "environment" | "readOnly" | "allowSchemaChanges" | "redis" | "cassandra"> & { ssh?: SavedSshTunnel };

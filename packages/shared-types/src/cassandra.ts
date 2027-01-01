@@ -4,6 +4,12 @@ export interface CassandraConnectionOptions {
   keyspace?: string;
 }
 
+export type CassandraAuthMethod = "none" | "usernamePassword";
+export interface CassandraCredentials {
+  username: string;
+  password: string;
+}
+
 export type CassandraColumn =
   | { name: string; type: string; kind: "partition-key"; position: number }
   | { name: string; type: string; kind: "clustering-key"; position: number; order: "ASC" | "DESC" }

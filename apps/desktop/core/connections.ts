@@ -6,8 +6,14 @@ import type { ConnectionConfig, SavedConnection, SavedSshTunnel } from "@nosql-s
 /** Encrypts the access keys at rest. Electron backs it with the OS keychain, the web server with a passphrase. */
 export interface SecretBox { readonly available: boolean; encrypt(plain: string): string; decrypt(cipher: string): string }
 
-type SecretFields = "accessKeyId" | "secretAccessKey" | "sessionToken" | "connectionString";
-type ConnectionSecrets = { accessKeyId?: string; secretAccessKey?: string; sessionToken?: string; connectionString?: string };
+type SecretFields = "accessKeyId" | "secretAccessKey" | "sessionToken" | "connectionString" | "cassandraCredentials";
+type ConnectionSecrets = {
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  sessionToken?: string;
+  connectionString?: string;
+  cassandraCredentials?: ConnectionConfig["cassandraCredentials"];
+};
 type StoredConnection = Omit<ConnectionConfig, SecretFields | "ssh" | "allowProductionWrites"> & {
   ssh?: SavedSshTunnel; secrets?: string; hasAccessKeySecret?: boolean;
 };
@@ -52,7 +58,7 @@ const write = (connections: StoredConnection[]) => {
 
 const toSaved = (r: StoredConnection): SavedConnection => ({
   id: r.id, name: r.name, engine: r.engine, region: r.region, auth: r.auth,
-  database: r.database, host: r.host, port: r.port, tlsEnabled: r.tlsEnabled, redis: r.redis,
+  database: r.database, host: r.host, port: r.port, tlsEnabled: r.tlsEnabled, redis: r.redis, cassandra: r.cassandra,
   profile: r.profile, endpoint: r.endpoint, environment: r.environment ?? "development", tlsCaCertificate: r.tlsCaCertificate,
   ssh: r.ssh, readOnly: r.readOnly ?? true, allowSchemaChanges: r.allowSchemaChanges ?? false, hasSecret: !!r.secrets,
   hasAccessKeySecret: r.hasAccessKeySecret ?? (r.auth === "keys" && !!r.secrets),
@@ -70,6 +76,7 @@ export function withStoredSecrets(c: ConnectionConfig): ConnectionConfig {
     return {
       ...c,
       ...((c.engine === "mongodb" || c.engine === "redis") && !c.connectionString && secrets.connectionString ? { connectionString: secrets.connectionString } : {}),
+      ...(c.engine === "cassandra" && c.auth === "usernamePassword" && !c.cassandraCredentials && secrets.cassandraCredentials ? { cassandraCredentials: secrets.cassandraCredentials } : {}),
       ...(c.auth === "keys" && !c.accessKeyId ? {
         accessKeyId: secrets.accessKeyId, secretAccessKey: secrets.secretAccessKey, sessionToken: secrets.sessionToken,
       } : {}),
@@ -80,15 +87,22 @@ export function withStoredSecrets(c: ConnectionConfig): ConnectionConfig {
 export function saveConnection(c: ConnectionConfig): void {
   const list = read();
   const prev = list.find((r) => r.id === c.id);
-  const { accessKeyId, secretAccessKey, sessionToken, connectionString, ssh, allowProductionWrites: _sessionUnlock, ...rest } = c;
+  const { accessKeyId, secretAccessKey, sessionToken, connectionString, cassandraCredentials, ssh, allowProductionWrites: _sessionUnlock, ...rest } = c;
   const previous = prev?.engine === c.engine && prev.secrets && box.available ? JSON.parse(box.decrypt(prev.secrets)) as ConnectionSecrets : undefined;
   const secrets: ConnectionSecrets = { ...(previous ?? {}) };
 
   if (c.engine === "mongodb" || c.engine === "redis") {
     delete secrets.accessKeyId; delete secrets.secretAccessKey; delete secrets.sessionToken;
+    delete secrets.cassandraCredentials;
     if (connectionString) secrets.connectionString = connectionString;
+  } else if (c.engine === "cassandra") {
+    delete secrets.connectionString;
+    delete secrets.accessKeyId; delete secrets.secretAccessKey; delete secrets.sessionToken;
+    if (c.auth !== "usernamePassword") delete secrets.cassandraCredentials;
+    else if (cassandraCredentials?.username && cassandraCredentials.password) secrets.cassandraCredentials = cassandraCredentials;
   } else {
     delete secrets.connectionString;
+    delete secrets.cassandraCredentials;
     if (c.auth !== "keys") {
       delete secrets.accessKeyId; delete secrets.secretAccessKey; delete secrets.sessionToken;
     } else if (accessKeyId && secretAccessKey) {
