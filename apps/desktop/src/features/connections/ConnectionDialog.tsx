@@ -5,10 +5,15 @@ import { useApp } from "../../stores/app";
 import { studio } from "../../lib/studio";
 
 const REGIONS = ["us-east-1", "us-east-2", "us-west-1", "us-west-2", "eu-west-1", "eu-central-1", "ap-southeast-1", "ap-northeast-1"];
-const AUTH_LABEL: Record<AuthMethod, string> = { default: "Default AWS credentials", profile: "AWS profile", keys: "Access keys", local: "DynamoDB Local", uri: "Database URI" };
+const DYNAMODB_AUTH_METHODS: AuthMethod[] = ["default", "profile", "keys", "local", "uri"];
+const AUTH_LABEL: Record<AuthMethod, string> = {
+  default: "Default AWS credentials", profile: "AWS profile", keys: "Access keys", local: "DynamoDB Local",
+  uri: "Database URI", none: "No authentication", usernamePassword: "Username and password",
+};
 
 const blank = () => ({
   id: crypto.randomUUID() as string, name: "AWS Development", engine: "dynamodb" as Engine, connectionString: "", database: "", redisDatabase: "0", host: "", port: 27017, tlsEnabled: true, region: "us-east-1", auth: "default" as AuthMethod,
+  cassandraContactPoints: "127.0.0.1", cassandraLocalDataCenter: "datacenter1", cassandraKeyspace: "", cassandraUsername: "", cassandraPassword: "",
   profile: "default", accessKeyId: "", secretAccessKey: "", sessionToken: "", endpoint: "",
   environment: "development" as Environment, tlsCaCertificate: "", allowProductionWrites: false,
   sshEnabled: false, sshHost: "", sshPort: 22, sshUsername: "", sshTargetHost: "127.0.0.1",
@@ -18,7 +23,10 @@ const blank = () => ({
 });
 type Form = ReturnType<typeof blank>;
 const fromSaved = (c: SavedConnection): Form => ({
-  ...blank(), id: c.id, name: c.name, engine: c.engine, database: c.database ?? "", redisDatabase: String(c.redis?.database ?? 0), host: c.host ?? "", port: c.port ?? (c.engine === "redis" ? 6379 : 27017), tlsEnabled: c.tlsEnabled ?? true, region: c.region, auth: c.auth, profile: c.profile ?? "default",
+  ...blank(), id: c.id, name: c.name, engine: c.engine, database: c.database ?? "", redisDatabase: String(c.redis?.database ?? 0), host: c.host ?? "", port: c.port ?? (c.engine === "redis" ? 6379 : c.engine === "cassandra" ? 9042 : 27017), tlsEnabled: c.tlsEnabled ?? c.engine !== "cassandra", region: c.region, auth: c.auth, profile: c.profile ?? "default",
+  cassandraContactPoints: c.cassandra?.contactPoints.join(", ") ?? "127.0.0.1",
+  cassandraLocalDataCenter: c.cassandra?.localDataCenter ?? "datacenter1",
+  cassandraKeyspace: c.cassandra?.keyspace ?? "",
   endpoint: c.endpoint ?? "", environment: c.environment, tlsCaCertificate: c.tlsCaCertificate ?? "",
   sshEnabled: !!c.ssh, sshHost: c.ssh?.host ?? "", sshPort: c.ssh?.port ?? 22,
   sshUsername: c.ssh?.username ?? "", sshTargetHost: c.ssh?.targetHost ?? "127.0.0.1",
@@ -29,7 +37,7 @@ const fromSaved = (c: SavedConnection): Form => ({
 });
 const configFromSaved = (c: SavedConnection): ConnectionConfig => ({
   id: c.id, name: c.name, engine: c.engine, region: c.region, auth: c.auth,
-  database: c.database, host: c.host, port: c.port, tlsEnabled: c.tlsEnabled, redis: c.redis,
+  database: c.database, host: c.host, port: c.port, tlsEnabled: c.tlsEnabled, redis: c.redis, cassandra: c.cassandra,
   profile: c.profile, endpoint: c.endpoint, environment: c.environment, tlsCaCertificate: c.tlsCaCertificate,
   ssh: c.ssh, readOnly: c.readOnly, allowSchemaChanges: c.allowSchemaChanges,
 });
@@ -47,15 +55,25 @@ function parsePortableConnections(value: unknown): PortableConnections {
   const connections = document.connections.map((value, index): PortableConnection => {
     if (!value || typeof value !== "object") throw new Error(`Connection ${index + 1} is invalid.`);
     const c = value as Record<string, unknown>;
-    if (typeof c.name !== "string" || !c.name.trim() || (c.engine !== "dynamodb" && c.engine !== "mongodb" && c.engine !== "redis") || typeof c.region !== "string" || !c.region.trim()) {
+    if (typeof c.name !== "string" || !c.name.trim() || (c.engine !== "dynamodb" && c.engine !== "mongodb" && c.engine !== "redis" && c.engine !== "cassandra") || typeof c.region !== "string" || !c.region.trim()) {
       throw new Error(`Connection ${index + 1} needs a name, supported engine, and region.`);
     }
     const auth = c.auth;
-    if (auth !== "default" && auth !== "profile" && auth !== "keys" && auth !== "local" && auth !== "uri") throw new Error(`Connection ${index + 1} has an unsupported authentication method.`);
+    if (auth !== "default" && auth !== "profile" && auth !== "keys" && auth !== "local" && auth !== "uri" && auth !== "none" && auth !== "usernamePassword") throw new Error(`Connection ${index + 1} has an unsupported authentication method.`);
     if ((c.engine === "mongodb" || c.engine === "redis") !== (auth === "uri")) throw new Error(`Connection ${index + 1} has an authentication method that does not match its engine.`);
+    if ((c.engine === "cassandra") !== (auth === "none" || auth === "usernamePassword")) throw new Error(`Connection ${index + 1} has an authentication method that does not match its engine.`);
     const redis = c.redis as Record<string, unknown> | undefined;
     if (c.engine === "redis" && (!redis || redis.topology !== "standalone" || typeof redis.database !== "number" || !Number.isSafeInteger(redis.database) || redis.database < 0 || redis.database > 2147483647)) {
       throw new Error(`Connection ${index + 1} has an invalid Redis database.`);
+    }
+    const cassandra = c.cassandra as Record<string, unknown> | undefined;
+    if (c.engine === "cassandra" && (
+      !cassandra || !Array.isArray(cassandra.contactPoints) || !cassandra.contactPoints.length ||
+      cassandra.contactPoints.length > 64 || !cassandra.contactPoints.every((point) => typeof point === "string" && !!point.trim()) ||
+      typeof cassandra.localDataCenter !== "string" || !cassandra.localDataCenter.trim() ||
+      (cassandra.keyspace !== undefined && typeof cassandra.keyspace !== "string")
+    )) {
+      throw new Error(`Connection ${index + 1} has invalid Cassandra contact points, data center, or keyspace.`);
     }
     if (typeof c.readOnly !== "boolean" || typeof c.allowSchemaChanges !== "boolean") throw new Error(`Connection ${index + 1} has invalid access settings.`);
     if (c.profile !== undefined && typeof c.profile !== "string") throw new Error(`Connection ${index + 1} has an invalid profile.`);
@@ -93,6 +111,11 @@ function parsePortableConnections(value: unknown): PortableConnections {
       name: c.name.trim(), engine: c.engine, region: c.region, auth, environment,
       ...(typeof c.database === "string" ? { database: c.database } : {}),
       ...(c.engine === "redis" && redis ? { redis: { database: redis.database as number, topology: "standalone" as const } } : {}),
+      ...(c.engine === "cassandra" && cassandra ? { cassandra: {
+        contactPoints: (cassandra.contactPoints as string[]).map((point) => point.trim()),
+        localDataCenter: (cassandra.localDataCenter as string).trim(),
+        ...(typeof cassandra.keyspace === "string" && cassandra.keyspace.trim() ? { keyspace: cassandra.keyspace.trim() } : {}),
+      } } : {}),
       ...(typeof c.host === "string" ? { host: c.host } : {}),
       ...(typeof c.port === "number" ? { port: c.port } : {}),
       ...(typeof c.tlsEnabled === "boolean" ? { tlsEnabled: c.tlsEnabled } : {}),
@@ -126,6 +149,17 @@ export function ConnectionDialog() {
     id: f.id, name: f.name, engine: f.engine, region: f.region, auth: f.engine === "mongodb" || f.engine === "redis" ? "uri" : f.auth,
     ...(f.engine === "mongodb" ? { connectionString: f.connectionString || undefined, database: f.database || undefined, host: f.host || undefined, port: f.port, tlsEnabled: f.tlsEnabled } : {}),
     ...(f.engine === "redis" ? { connectionString: f.connectionString.trim() || undefined, host: f.host.trim() || undefined, port: f.port, redis: { database: f.redisDatabase.trim() ? Number(f.redisDatabase) : -1, topology: "standalone" as const } } : {}),
+    ...(f.engine === "cassandra" ? {
+      cassandra: {
+        contactPoints: f.cassandraContactPoints.split(",").map((point) => point.trim()).filter(Boolean),
+        localDataCenter: f.cassandraLocalDataCenter.trim(),
+        ...(f.cassandraKeyspace.trim() ? { keyspace: f.cassandraKeyspace.trim() } : {}),
+      },
+      ...(f.auth === "usernamePassword" && (f.cassandraUsername || f.cassandraPassword) ? {
+        cassandraCredentials: { username: f.cassandraUsername.trim(), password: f.cassandraPassword },
+      } : {}),
+      port: f.port, tlsEnabled: f.tlsEnabled,
+    } : {}),
     profile: f.profile, accessKeyId: f.accessKeyId, secretAccessKey: f.secretAccessKey,
     sessionToken: f.sessionToken, endpoint: f.sshEnabled ? undefined : f.endpoint, environment: f.environment,
     tlsCaCertificate: f.tlsCaCertificate || undefined, allowProductionWrites: f.allowProductionWrites,
@@ -140,6 +174,7 @@ export function ConnectionDialog() {
 
   const doConnect = async (form?: ConnectionConfig) => {
     if (!form && (f.engine === "mongodb" || f.engine === "redis") && f.connectionString && !canStoreSecrets && remember) { setError("Secure storage is unavailable. Uncheck Remember this connection to connect without persisting the URI."); return; }
+    if (!form && f.engine === "cassandra" && f.auth === "usernamePassword" && (f.cassandraUsername || f.cassandraPassword) && !canStoreSecrets && remember) { setError("Secure storage is unavailable. Uncheck Remember this connection to connect without persisting Cassandra credentials."); return; }
     setBusy(true); setError(null); setNotice(null);
     const err = await connect(form ?? toConfig(), remember);
     setBusy(false);
@@ -147,6 +182,7 @@ export function ConnectionDialog() {
   };
   const doSave = async () => {
     if ((f.engine === "mongodb" || f.engine === "redis") && f.connectionString && !canStoreSecrets) { setError("Secure storage is unavailable, so this URI cannot be saved. Connect without remembering the profile."); return; }
+    if (f.engine === "cassandra" && f.auth === "usernamePassword" && (f.cassandraUsername || f.cassandraPassword) && !canStoreSecrets) { setError("Secure storage is unavailable, so Cassandra credentials cannot be saved. Connect without remembering the profile."); return; }
     setBusy(true); setError(null);
     const err = await saveConn(toConfig());
     setBusy(false);
@@ -179,8 +215,8 @@ export function ConnectionDialog() {
     setNotice("Connection duplicated. Stored credentials were kept encrypted.");
   };
   const doExport = () => {
-    const connections: PortableConnection[] = saved.map(({ name, engine, region, auth, profile, endpoint, database, host, port, tlsEnabled, redis, environment, tlsCaCertificate, ssh, readOnly, allowSchemaChanges }) => ({
-      name, engine, region, auth, database, host, port, tlsEnabled, redis, environment, ...(profile ? { profile } : {}), ...(endpoint ? { endpoint } : {}),
+    const connections: PortableConnection[] = saved.map(({ name, engine, region, auth, profile, endpoint, database, host, port, tlsEnabled, redis, cassandra, environment, tlsCaCertificate, ssh, readOnly, allowSchemaChanges }) => ({
+      name, engine, region, auth, database, host, port, tlsEnabled, redis, cassandra, environment, ...(profile ? { profile } : {}), ...(endpoint ? { endpoint } : {}),
       ...(tlsCaCertificate ? { tlsCaCertificate } : {}), ...(ssh ? { ssh: portableSsh(ssh) } : {}),
       readOnly, allowSchemaChanges,
     }));
@@ -193,7 +229,7 @@ export function ConnectionDialog() {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    setNotice("Connections exported. Access keys and session tokens are not included.");
+    setNotice("Connections exported. Access keys, session tokens, database URIs, and Cassandra credentials are not included.");
     setError(null);
   };
   const doImport = async (file: File) => {
@@ -217,7 +253,8 @@ export function ConnectionDialog() {
       const needsKeys = imported.connections.some((c) => c.auth === "keys");
       const needsMongoUri = imported.connections.some((c) => c.engine === "mongodb");
       const needsRedisUri = imported.connections.some((c) => c.engine === "redis");
-      setNotice(`Imported ${added} connection${added === 1 ? "" : "s"}${needsKeys ? ". Access-key credentials are not in the file; enter them before connecting." : ""}${needsMongoUri || needsRedisUri ? ". Connection URIs are excluded from exports; re-enter them if needed." : "."}`);
+      const needsCassandraCredentials = imported.connections.some((c) => c.engine === "cassandra" && c.auth === "usernamePassword");
+      setNotice(`Imported ${added} connection${added === 1 ? "" : "s"}${needsKeys ? ". Access-key credentials are not in the file; enter them before connecting." : ""}${needsMongoUri || needsRedisUri ? ". Connection URIs are excluded from exports; re-enter them if needed." : ""}${needsCassandraCredentials ? ". Cassandra credentials are excluded from exports; re-enter them before connecting." : "."}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -227,6 +264,7 @@ export function ConnectionDialog() {
   };
 
   const keysNeeded = f.engine === "dynamodb" && f.auth === "keys" && !(existing?.hasAccessKeySecret && canStoreSecrets);
+  const cassandraCredentialsNeeded = f.engine === "cassandra" && f.auth === "usernamePassword" && !(existing?.hasSecret && canStoreSecrets);
 
   return (
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/50">
@@ -265,12 +303,15 @@ export function ConnectionDialog() {
               <label className="block"><span className="text-muted">Name</span><input className="mt-0.5 w-full" value={f.name} onChange={set("name")} /></label>
               <label className="block"><span className="text-muted">Database engine</span><select className="mt-0.5 w-full" value={f.engine} onChange={(e) => {
                 const engine = e.target.value as Engine;
-                setF({ ...f, engine, auth: engine === "dynamodb" ? "default" : "uri", region: engine === "dynamodb" ? "us-east-1" : engine,
-                  name: engine === "redis" ? "Redis Development" : engine === "mongodb" ? "MongoDB Development" : "AWS Development",
-                  host: engine === "redis" ? "127.0.0.1" : "", port: engine === "redis" ? 6379 : 27017,
+                setF({ ...f, engine, auth: engine === "dynamodb" ? "default" : engine === "cassandra" ? "none" : "uri",
+                  region: engine === "dynamodb" ? "us-east-1" : engine,
+                  name: engine === "redis" ? "Redis Development" : engine === "mongodb" ? "MongoDB Development" : engine === "cassandra" ? "Cassandra Development" : "AWS Development",
+                  host: engine === "redis" ? "127.0.0.1" : "", port: engine === "redis" ? 6379 : engine === "cassandra" ? 9042 : 27017,
+                  tlsEnabled: engine === "cassandra" ? false : true,
+                  cassandraContactPoints: "127.0.0.1", cassandraLocalDataCenter: "datacenter1", cassandraKeyspace: "", cassandraUsername: "", cassandraPassword: "",
                   connectionString: "", redisDatabase: "0", sshEnabled: false, tlsCaCertificate: "",
                   sshTargetPort: engine === "mongodb" ? 27017 : 8000, allowSchemaChanges: false });
-              }}><option value="dynamodb">Amazon DynamoDB</option><option value="mongodb">MongoDB</option><option value="redis">Redis</option></select></label>
+              }}><option value="dynamodb">Amazon DynamoDB</option><option value="mongodb">MongoDB</option><option value="redis">Redis</option><option value="cassandra">Apache Cassandra</option></select></label>
               {f.engine === "redis" ? (
                 <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
                   <label className="block"><span className="text-muted">Redis connection URI</span><input type="password" autoComplete="off" className="mt-0.5 w-full font-mono text-[11px]" placeholder={existing?.hasSecret && canStoreSecrets ? "Stored securely. Leave blank to keep" : "redis://host:6379/0"} value={f.connectionString} onChange={set("connectionString")} /></label>
@@ -280,6 +321,24 @@ export function ConnectionDialog() {
                     <label><span className="text-muted">Port</span><input type="number" min={1} max={65535} className="mt-0.5 w-full" value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} /></label>
                     <label><span className="text-muted">Database number</span><input type="number" min={0} max={2147483647} step={1} className="mt-0.5 w-full" value={f.redisDatabase} onChange={set("redisDatabase")} /></label>
                   </div>
+                </div>
+              ) : f.engine === "cassandra" ? (
+                <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
+                  <label className="block"><span className="text-muted">Contact points</span><input className="mt-0.5 w-full" value={f.cassandraContactPoints} onChange={set("cassandraContactPoints")} placeholder="node1.example.com, node2.example.com" /></label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label><span className="text-muted">Port</span><input type="number" min={1} max={65535} className="mt-0.5 w-full" value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} /></label>
+                    <label><span className="text-muted">Local data center</span><input className="mt-0.5 w-full" value={f.cassandraLocalDataCenter} onChange={set("cassandraLocalDataCenter")} /></label>
+                  </div>
+                  <label className="block"><span className="text-muted">Keyspace (optional)</span><input className="mt-0.5 w-full" value={f.cassandraKeyspace} onChange={set("cassandraKeyspace")} /></label>
+                  <label className="block"><span className="text-muted">Authentication</span><select className="mt-0.5 w-full" value={f.auth} onChange={set("auth")}><option value="none">No authentication</option><option value="usernamePassword">Username and password</option></select></label>
+                  {f.auth === "usernamePassword" && (
+                    <>
+                      <label className="block"><span className="text-muted">Username</span><input autoComplete="off" className="mt-0.5 w-full" placeholder={existing?.hasSecret && canStoreSecrets ? "Stored securely. Leave blank to keep" : ""} value={f.cassandraUsername} onChange={set("cassandraUsername")} /></label>
+                      <label className="block"><span className="text-muted">Password</span><input type="password" autoComplete="new-password" className="mt-0.5 w-full" placeholder={existing?.hasSecret && canStoreSecrets ? "Stored securely. Leave blank to keep" : ""} value={f.cassandraPassword} onChange={set("cassandraPassword")} /></label>
+                      {!canStoreSecrets && <div className="text-[11px] text-muted">Cassandra credentials cannot be saved on this system. You can connect without remembering this profile.</div>}
+                    </>
+                  )}
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={f.tlsEnabled} onChange={(e) => setF({ ...f, tlsEnabled: e.target.checked })} />Use TLS</label>
                 </div>
               ) : f.engine === "mongodb" ? (
                 <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
@@ -292,7 +351,7 @@ export function ConnectionDialog() {
               ) : (<div className="grid grid-cols-2 gap-3">
                 <label><span className="text-muted">Region</span><select className="mt-0.5 w-full" value={f.region} onChange={set("region")}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></label>
                 <label><span className="text-muted">Authentication</span>
-                  <select className="mt-0.5 w-full" value={f.auth} onChange={set("auth")}>{(Object.keys(AUTH_LABEL) as AuthMethod[]).map((a) => <option key={a} value={a}>{AUTH_LABEL[a]}</option>)}</select>
+                  <select className="mt-0.5 w-full" value={f.auth} onChange={set("auth")}>{DYNAMODB_AUTH_METHODS.map((a) => <option key={a} value={a}>{AUTH_LABEL[a]}</option>)}</select>
                 </label>
               </div>)}
               <label className="block"><span className="text-muted">Environment</span>
@@ -311,12 +370,13 @@ export function ConnectionDialog() {
               )}
               {f.engine === "dynamodb" && !f.sshEnabled && (f.auth === "local" || f.endpoint) && <label className="block"><span className="text-muted">Endpoint</span><input className="mt-0.5 w-full" placeholder="http://localhost:8000 or https://…" value={f.endpoint} onChange={set("endpoint")} /></label>}
               {f.engine === "dynamodb" && !f.sshEnabled && f.auth !== "local" && !f.endpoint && <button type="button" className="text-[12px] text-accent" onClick={() => setF({ ...f, endpoint: "http://localhost:8000" })}>Use custom endpoint</button>}
-              {f.engine !== "redis" && <><div className="space-y-1">
+              {f.engine !== "redis" && <div className="space-y-1">
                 <label className="block"><span className="text-muted">Custom TLS CA certificate <span className="text-[11px]">(optional PEM)</span></span>
                   <textarea rows={3} className="mt-0.5 w-full font-mono text-[11px]" placeholder="-----BEGIN CERTIFICATE-----" value={f.tlsCaCertificate} onChange={(e) => setF({ ...f, tlsCaCertificate: e.target.value })} />
                 </label>
-                <div className="text-[11px] text-muted">HTTPS is certificate-verified by default. A custom CA replaces the system CA set for this connection; certificate verification cannot be disabled.</div>
-              </div>
+                <div className="text-[11px] text-muted">TLS connections are certificate-verified by default. A custom CA replaces the system CA set for this connection; certificate verification cannot be disabled.</div>
+              </div>}
+              {f.engine !== "redis" && f.engine !== "cassandra" && <>
               <label className="flex items-center gap-2"><input type="checkbox" checked={f.sshEnabled} onChange={(e) => setF({ ...f, sshEnabled: e.target.checked })} />Use an SSH tunnel</label>
               {f.sshEnabled && (
                 <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
@@ -356,8 +416,8 @@ export function ConnectionDialog() {
             <div className="flex justify-end gap-2 border-t border-border p-2">
               {connection && <button type="button" onClick={() => setShowConnect(false)} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Close</button>}
               <button type="button" onClick={doSave} disabled={busy || !f.name.trim()} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Save</button>
-              {f.engine === "redis" && <button type="button" onClick={doTest} disabled={busy || !f.name.trim()} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Test connection</button>}
-              <button disabled={busy || (keysNeeded && (!f.accessKeyId || !f.secretAccessKey)) || (f.engine === "mongodb" && !f.connectionString.trim() && (!f.host.trim() || !f.database.trim()))} className="rounded-sm bg-accent px-4 py-1.5 text-white">{busy ? "Connecting…" : "Connect"}</button>
+              {(f.engine === "redis" || f.engine === "cassandra") && <button type="button" onClick={doTest} disabled={busy || !f.name.trim()} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Test connection</button>}
+              <button disabled={busy || (keysNeeded && (!f.accessKeyId || !f.secretAccessKey)) || (cassandraCredentialsNeeded && (!f.cassandraUsername || !f.cassandraPassword)) || (f.engine === "mongodb" && !f.connectionString.trim() && (!f.host.trim() || !f.database.trim()))} className="rounded-sm bg-accent px-4 py-1.5 text-white">{busy ? "Connecting…" : "Connect"}</button>
             </div>
           </form>
         </div>

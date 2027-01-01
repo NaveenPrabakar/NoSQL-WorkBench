@@ -35,15 +35,24 @@ const SshTunnelSchema = z.object({
 const ConnectionSchema = z.object({
   id: z.string(),
   name: z.string().min(1, "Give the connection a name"),
-  engine: z.enum(["dynamodb", "mongodb", "redis"]),
+  engine: z.enum(["dynamodb", "mongodb", "redis", "cassandra"]),
   region: z.string().min(1, "Region is required"),
-  auth: z.enum(["profile", "keys", "local", "default", "uri"]),
+  auth: z.enum(["profile", "keys", "local", "default", "uri", "none", "usernamePassword"]),
   profile: opt,
   accessKeyId: opt,
   secretAccessKey: opt,
   sessionToken: opt,
   connectionString: z.string().max(4096).optional(),
   redis: z.object({ database: z.number().int().min(0).max(2147483647), topology: z.literal("standalone") }).optional(),
+  cassandra: z.object({
+    contactPoints: z.array(z.string().trim().min(1).max(253)).min(1).max(64),
+    localDataCenter: z.string().trim().min(1).max(255),
+    keyspace: z.string().trim().max(255).optional(),
+  }).optional(),
+  cassandraCredentials: z.object({
+    username: z.string().trim().min(1).max(255),
+    password: z.string().min(1).max(4096),
+  }).optional(),
   database: z.string().trim().max(255).optional(),
   host: z.string().trim().max(253).optional(),
   port: z.number().int().min(1).max(65535).optional(),
@@ -70,11 +79,21 @@ const ConnectionSchema = z.object({
     if (c.auth !== "uri") ctx.addIssue({ code: "custom", path: ["auth"], message: "Redis connections must use URI authentication." });
     try { redisConnectionUrl(c as ConnectionConfig); }
     catch (error) { ctx.addIssue({ code: "custom", path: ["connectionString"], message: error instanceof Error ? error.message : "Invalid Redis connection." }); }
+  } else if (c.engine === "cassandra") {
+    if (!c.cassandra) ctx.addIssue({ code: "custom", path: ["cassandra"], message: "Cassandra contact points and local data center are required." });
+    if (c.auth !== "none" && c.auth !== "usernamePassword") {
+      ctx.addIssue({ code: "custom", path: ["auth"], message: "Choose no authentication or username/password for Cassandra." });
+    }
+    if (c.auth === "none" && c.cassandraCredentials) {
+      ctx.addIssue({ code: "custom", path: ["cassandraCredentials"], message: "Cassandra credentials require username/password authentication." });
+    }
   } else if (c.auth === "uri") {
     ctx.addIssue({ code: "custom", path: ["auth"], message: "URI authentication requires MongoDB or Redis." });
+  } else if (c.auth === "none" || c.auth === "usernamePassword") {
+    ctx.addIssue({ code: "custom", path: ["auth"], message: "This authentication method is only valid for Cassandra." });
   }
-  if (c.engine === "mongodb" && c.tlsCaCertificate && c.tlsEnabled === false) {
-    ctx.addIssue({ code: "custom", path: ["tlsCaCertificate"], message: "Enable TLS before supplying a custom MongoDB CA certificate." });
+  if ((c.engine === "mongodb" || c.engine === "cassandra") && c.tlsCaCertificate && c.tlsEnabled === false) {
+    ctx.addIssue({ code: "custom", path: ["tlsCaCertificate"], message: "Enable TLS before supplying a custom CA certificate." });
   }
   if (c.tlsCaCertificate && !c.tlsCaCertificate.includes("-----BEGIN CERTIFICATE-----")) {
     ctx.addIssue({ code: "custom", path: ["tlsCaCertificate"], message: "TLS CA certificate must be PEM encoded." });
@@ -289,6 +308,9 @@ const wrap = async <T>(fn: () => Promise<T>): Promise<Result<T>> => {
 export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
   testConnection: (raw) => wrap(async () => {
     const config = ConnectionSchema.parse(withStoredSecrets(raw)) as ConnectionConfig;
+    if (config.engine === "cassandra" && config.auth === "usernamePassword" && !config.cassandraCredentials) {
+      throw new Error("Enter both a Cassandra username and password.");
+    }
     const candidate = createAdapter(config.engine);
     try { await candidate.connect(config); }
     finally { await candidate.disconnect(); }
@@ -298,6 +320,9 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     wrap(async () => {
       const config = ConnectionSchema.parse(withStoredSecrets(raw)) as ConnectionConfig; // restore privileged secrets before validating saved profiles
       if (config.auth === "keys" && (!config.accessKeyId || !config.secretAccessKey)) throw new Error("Access key ID and secret access key are both required.");
+      if (config.engine === "cassandra" && config.auth === "usernamePassword" && !config.cassandraCredentials) {
+        throw new Error("Enter both a Cassandra username and password.");
+      }
       const who: Conn = { id: config.id, name: config.name, region: config.region, ...(config.redis ? { database: String(config.redis.database) } : {}) };
       let next: DatabaseAdapter | undefined;
       try {
@@ -310,11 +335,11 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
         allowSchema = !readOnly && config.allowSchemaChanges === true;
         current = who;
         keyCache.clear();
-        const { id, name, engine, region, endpoint, database, host, port, tlsEnabled, redis } = config;
+        const { id, name, engine, region, endpoint, database, host, port, tlsEnabled, redis, cassandra } = config;
         const mode = readOnly ? "read-only" : allowSchema ? "read/write + schema changes" : "read/write";
         // Only the auth *method* is logged, never keys or tokens.
         record({ kind: "connection.open", summary: `Connected to ${name} (${region}${endpoint ? `, ${endpoint}` : ""}) as ${mode}`, ok: true, details: { auth: config.auth, readOnly, allowSchemaChanges: allowSchema, endpoint } }, who);
-        return { summary: { id, name, engine, region, endpoint, database, host, port, tlsEnabled, redis, environment: config.environment, ssh: config.ssh ? {
+        return { summary: { id, name, engine, region, endpoint, database, host, port, tlsEnabled, redis, cassandra, environment: config.environment, ssh: config.ssh ? {
           host: config.ssh.host, port: config.ssh.port, username: config.ssh.username,
           targetHost: config.ssh.targetHost, targetPort: config.ssh.targetPort, hostFingerprint: config.ssh.hostFingerprint,
           auth: config.ssh.auth, tls: config.ssh.tls, tlsServerName: config.ssh.tlsServerName,
@@ -673,7 +698,11 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
   listConnections: () => wrap(async () => ({ connections: listSaved(), canStoreSecrets: canStoreSecrets() })),
   saveConnection: (raw) =>
     wrap(async () => {
-      saveConnection(ConnectionSchema.parse(withStoredSecrets(raw)) as ConnectionConfig);
+      const config = ConnectionSchema.parse(withStoredSecrets(raw)) as ConnectionConfig;
+      if (config.engine === "cassandra" && config.cassandraCredentials && !canStoreSecrets()) {
+        throw new Error("Secure storage is unavailable, so Cassandra credentials cannot be saved.");
+      }
+      saveConnection(config);
       return { connections: listSaved(), canStoreSecrets: canStoreSecrets() };
     }),
   duplicateConnection: (id, newId, name) =>

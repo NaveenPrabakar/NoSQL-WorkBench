@@ -26,4 +26,6 @@ Cassandra organizes data around partition and clustering keys. Planned workflows
 
 The contracts intentionally keep Cassandra operations separate from DynamoDB tables and PartiQL. Adapter operations that are not declared as Cassandra capabilities must fail explicitly rather than being treated as equivalent SQL or document operations.
 
+Connection profiles support contact points, a local data center, an optional keyspace and TLS settings. Username/password credentials are encrypted by the configured secret store and are excluded from profile exports. Live connection tests require the Cassandra adapter lifecycle.
+
 See the project board for individual acceptance criteria and delivery status.
