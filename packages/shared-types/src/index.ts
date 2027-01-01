@@ -211,6 +211,7 @@ export type ExportFormat = "json" | "jsonl" | "csv" | "bson" | "sql";
 export type ExportSource =
   | { kind: "query"; request: Omit<ItemsRequest, "limit" | "startKey"> }
   | { kind: "mongo"; collection: string; filter?: string; sort?: string; projection?: string }
+  | { kind: "redis"; pattern?: import("./redis").RedisBytes }
   | { kind: "statement"; statement: string; parameters?: unknown[] };
 export interface ExportRequest { source: ExportSource; format: ExportFormat; name: string; maxRows?: number }
 

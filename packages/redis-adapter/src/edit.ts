@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { RESP_TYPES, type createClient } from "redis";
-import type { RedisBytes, RedisEditableValue, RedisEditSnapshot, RedisKeyChange } from "@nosql-studio/shared-types";
+import type { RedisBytes, RedisEditableValue, RedisEditSnapshot, RedisKeyChange, RedisTransferRecord } from "@nosql-studio/shared-types";
 import { redisBuffer, redisBytes } from "./bytes";
 
 type Client = ReturnType<typeof createClient>;
@@ -35,7 +35,9 @@ return {t, redis.sha1hex(dump), data}
 
 const changeScript = `
 local dump = redis.call('DUMP', KEYS[1])
-if ARGV[1] == 'create' then
+if ARGV[1] == 'import' then
+  if dump then return 0 end
+elseif ARGV[1] == 'create' then
   if dump then return redis.error_reply('Key already exists. Open it to edit.') end
 else
   if not dump then return redis.error_reply('Key no longer exists. Refresh the key.') end
@@ -45,6 +47,7 @@ if ARGV[1] == 'delete' then return redis.call('DEL', KEYS[1]) end
 if redis.call('EXISTS', KEYS[2]) ~= 0 then return redis.error_reply('Temporary key already exists. Try again.') end
 local ttl = -1
 if ARGV[1] == 'replace' then ttl = redis.call('PTTL', KEYS[1]) end
+if ARGV[1] == 'import' then ttl = tonumber(ARGV[2]) end
 local pos = 3
 while pos <= #ARGV do
   local cmd = ARGV[pos]
@@ -110,4 +113,19 @@ export async function redisChangeKey(client: Client, change: RedisKeyChange): Pr
     for (const [command, ...rest] of list) args.push(command, String(rest.length), ...rest);
   }
   await client.sendCommand(args);
+}
+
+/** Insert a validated transfer record without replacing an existing key. */
+export async function redisImportRecord(client: Client, record: RedisTransferRecord): Promise<"inserted" | "skipped"> {
+  const { key, value, expiration } = record.snapshot;
+  const list = value.type === "stream"
+    ? value.entries.map((entry) => ["XADD", entry.id, ...entry.fields.flatMap((f) => [redisBuffer(f.field), redisBuffer(f.value)])])
+    : commands(value);
+  if (!list.length) throw new Error("Redis collections must contain at least one entry.");
+  const ttl = expiration.kind === "expires" ? expiration.ttlMs : -1;
+  if (ttl !== -1 && (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > 9_000_000_000_000_000)) throw new Error("Invalid expiration.");
+  const args: (string | Buffer)[] = ["EVAL", changeScript, "2", redisBuffer(key), `\0nosql-studio:${randomUUID()}`, "import", String(ttl)];
+  for (const [command, ...rest] of list) args.push(command, String(rest.length), ...rest);
+  const result = await client.sendCommand<number>(args);
+  return result === 0 ? "skipped" : "inserted";
 }

@@ -42,6 +42,9 @@ export interface RedisKeyspace extends RedisEditOperations, RedisStreamInspector
   scan(request: RedisScanRequest): Promise<RedisScanPage>;
   describe(key: RedisBytes): Promise<RedisKeyDetails | null>;
   readValue(request: RedisValueRequest): Promise<RedisValuePage | null>;
+  transferScope(): Promise<string>;
+  assertTransferScope(scope: string): Promise<void>;
+  importRecord(record: RedisTransferRecord, scope: string): Promise<"inserted" | "skipped">;
   setKeyExpiration(key: RedisBytes, expiration: RedisExpiration): Promise<RedisExpiration | null>;
   selectDatabase(database: number): Promise<number>;
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RedisKeyEditor } from "../tables/RedisKeyEditor";
+import { ImportDialog } from "../transfer/ImportDialog";
+import { ExportDialog } from "../transfer/ExportDialog";
 import { Database, KeyRound, RefreshCw } from "lucide-react";
 import type { RedisDatabaseCatalog, RedisKeyRef } from "@nosql-studio/shared-types";
 import { studio } from "../../lib/studio";
@@ -9,6 +11,7 @@ import { mergeRedisKeys, REDIS_BROWSER_LIMIT, redisKeyLabel, redisTabId } from "
 export function RedisBrowser({ filter }: { filter: string }) {
   const { connection, activeTab, openRedisKey, selectRedisDatabase } = useApp();
   const [creating, setCreating] = useState(false);
+  const [transfer, setTransfer] = useState<"import" | "export" | null>(null);
   const database = connection?.redis?.database ?? 0;
   const [catalog, setCatalog] = useState<RedisDatabaseCatalog | null>(null);
   const [keys, setKeys] = useState<RedisKeyRef[]>([]);
@@ -85,6 +88,12 @@ export function RedisBrowser({ filter }: { filter: string }) {
         <button aria-label="Refresh Redis keys" title="Refresh keys" onClick={() => setRefresh((n) => n + 1)} className="rounded p-1 hover:bg-raised"><RefreshCw size={13} /></button>
       </div>
       <button disabled={connection?.readOnly !== false} onClick={() => setCreating(true)} className="w-full rounded border border-border py-1 text-xs disabled:opacity-40">Create key</button>
+      <div className="flex gap-1">
+        <button disabled={connection?.readOnly !== false} onClick={() => setTransfer("import")} className="flex-1 rounded border border-border py-1 text-xs disabled:opacity-40">Import</button>
+        <button onClick={() => setTransfer("export")} className="flex-1 rounded border border-border py-1 text-xs">Export</button>
+      </div>
+      {transfer === "import" && <ImportDialog table={`Redis DB ${database}`} onClose={() => setTransfer(null)} onDone={() => setRefresh((n) => n + 1)} />}
+      {transfer === "export" && <ExportDialog source={{ kind: "redis", pattern: { encoding: "utf8", data: pattern } }} name={`redis-db-${database}`} onClose={() => setTransfer(null)} />}
       {creating && <RedisKeyEditor mode="create" onClose={() => setCreating(false)} onChanged={(key) => { setRefresh((n) => n + 1); openRedisKey({ key, type: "unsupported" }); }} />}
       <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); setPattern(patternInput || "*"); setRefresh((n) => n + 1); }}>
         <input aria-label="Redis key pattern" placeholder="Key pattern" value={patternInput} onChange={(e) => setPatternInput(e.target.value)} className="min-w-0 flex-1 font-mono" />

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { redisEditSnapshot, redisChangeKey } from "../packages/redis-adapter/src/edit";
+import { redisEditSnapshot, redisChangeKey, redisImportRecord } from "../packages/redis-adapter/src/edit";
 import { redisChangeSchema } from "../apps/desktop/core/redis-edit-schema";
 
 type Client = Parameters<typeof redisEditSnapshot>[0];
@@ -38,4 +38,19 @@ test("validation rejects duplicate members, invalid bytes and stream replacement
   assert.equal(redisChangeSchema.safeParse({ kind: "create", key, value: { type: "string", value: { encoding: "base64", data: "!" } } }).success, false);
   assert.equal(redisChangeSchema.safeParse({ kind: "replace", key, version, value: { type: "stream", fields: [] } }).success, false);
   assert.equal(redisChangeSchema.safeParse({ kind: "delete", key, version }).success, true);
+});
+
+test("stream imports retain IDs and expiration and skip existing keys", async () => {
+  const calls: (string | Buffer)[][] = [];
+  const client = { async sendCommand(args: (string | Buffer)[]) { calls.push(args); return 0; } } as unknown as Client;
+  const result = await redisImportRecord(client, { version: 1, snapshot: {
+    key, expiration: { kind: "expires", ttlMs: 5000 }, value: { type: "stream", entries: [
+      { id: "1-0", fields: [{ field: byte("f"), value: byte("v") }] },
+      { id: "2-0", fields: [{ field: byte("f"), value: byte("v2") }] },
+    ] },
+  } });
+  assert.equal(result, "skipped");
+  assert.match(String(calls[0][1]), /if ARGV\[1\] == 'import' then\s+if dump then return 0 end/);
+  assert.deepEqual(calls[0].slice(5), ["import", "5000", "XADD", "3", "1-0", Buffer.from("f"), Buffer.from("v"),
+    "XADD", "3", "2-0", Buffer.from("f"), Buffer.from("v2")]);
 });
