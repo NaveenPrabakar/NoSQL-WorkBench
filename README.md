@@ -24,7 +24,7 @@ flowchart LR
 |---|---|---|
 | DynamoDB | Tables, items, PartiQL, indexes, backups and recovery | [DynamoDB architecture and guide](./Architecture/DynamoDB/README.md) |
 | MongoDB | Databases, collections, documents, JSON filters, aggregation and indexes | [MongoDB architecture and guide](./Architecture/MongoDB/README.md) |
-| Redis | Key browsing, typed values, expiration and Streams inspection | [Redis architecture and guide](./Architecture/Redis/README.md) |
+| Redis | Key browsing, typed values, expiration, Streams inspection and keyspace import/export | [Redis architecture and guide](./Architecture/Redis/README.md) |
 
 ## Vision and roadmap
 
@@ -64,6 +64,12 @@ docker compose up --build
 ```
 
 Open [http://localhost:3000](http://localhost:3000) and choose **Connections**. The web server runs the database adapters and stores application data in the `studio-data` volume.
+For Redis, the web server opens the connection, so use an address reachable from the container (for example, `host.docker.internal` for a host service reachable through the host gateway, or the service name on a shared Compose network).
+To start the optional local Redis service on that network, run `docker compose --profile redis up --build`; connect to host `redis` and port `6379` from the Studio UI.
+
+### Redis
+
+In **Connections**, select **Redis** and enter a host and port or a `redis://` / `rediss://` URI. Choose the logical database number separately; it takes precedence over a URI path. The supported topology is standalone Redis. Cluster and module-specific types are not supported.
 
 ## MongoDB integration tests
 
@@ -76,6 +82,18 @@ docker compose -f tests/mongodb.compose.yml down
 ```
 
 The pinned test service listens on `127.0.0.1:27018`. Set `MONGODB_TEST_URI` to use another local MongoDB instance. The regular `npm test` suite does not require MongoDB.
+
+## Redis integration tests
+
+The integration suite uses a pinned, ephemeral Redis 7.4.2 service, a separate Compose project, unique key prefixes and no database-wide cleanup. It requires Docker Compose and Node.js 22 or newer.
+
+```powershell
+docker compose -p nosql-studio-redis-test --profile redis up -d --wait redis
+npm run test:redis
+docker compose -p nosql-studio-redis-test --profile redis down
+```
+
+The service listens on `127.0.0.1:6380`. Set `REDIS_TEST_URI` to use another local Redis instance. The regular `npm test` suite does not require Redis.
 
 ## Development
 

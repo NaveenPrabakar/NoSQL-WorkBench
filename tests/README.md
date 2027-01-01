@@ -14,3 +14,13 @@ docker compose -f tests/mongodb.compose.yml down
 ```
 
 The suite uses a temporary database. See the [MongoDB guide](../Architecture/MongoDB/README.md) for configuration and supported workflows.
+
+For Redis integration tests, start the pinned, ephemeral service and run the suite. It uses unique key prefixes and removes only keys it created.
+
+```powershell
+docker compose -p nosql-studio-redis-test --profile redis up -d --wait redis
+npm run test:redis
+docker compose -p nosql-studio-redis-test --profile redis down
+```
+
+The Redis service listens on `127.0.0.1:6380`. Set `REDIS_TEST_URI` to use another local Redis instance. The test runner rejects non-local addresses to avoid writing to a remote database. See the [Redis guide](../Architecture/Redis/README.md) for the supported connection and workflow details.
