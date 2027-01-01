@@ -1,4 +1,4 @@
-import type { ConnectionConfig, CreateTableSpec, PointInTimeRecoveryInfo, TableBackup, TableChange, Engine, MongoCatalog, Item, ItemsPage, ItemsRequest, StatementRequest, StatementResult, TableDetails, VectorSearchRequest, VectorSearchResponse, RedisOperations, RedisKeyspace } from "@nosql-studio/shared-types";
+import type { ConnectionConfig, CreateTableSpec, PointInTimeRecoveryInfo, TableBackup, TableChange, Engine, MongoCatalog, Item, ItemsPage, ItemsRequest, StatementRequest, StatementResult, TableDetails, VectorSearchRequest, VectorSearchResponse, RedisOperations, RedisKeyspace, CassandraOperations } from "@nosql-studio/shared-types";
 import { UnsupportedEngineOperationError } from "./capabilities";
 export * from "./capabilities";
 export { RedisDatabaseAdapter } from "./redis-adapter";
@@ -8,6 +8,7 @@ export interface DatabaseAdapter {
   /** Redis operations are separate from DynamoDB tables and MongoDB collections. */
   readonly redis?: RedisOperations;
   readonly redisKeyspace?: RedisKeyspace;
+  readonly cassandra?: CassandraOperations;
   mongoExportDocuments?(source: Extract<import("@nosql-studio/shared-types").ExportSource, { kind: "mongo" }>, limit: number, signal: AbortSignal): AsyncIterable<import("@nosql-studio/shared-types").Item>;
   mongoImportBatch?(collection: string, items: import("@nosql-studio/shared-types").Item[]): Promise<{ written: number; skipped: number; failed: number; firstError?: string }>;
   mongoIndexes?(collection: string): Promise<import("@nosql-studio/shared-types").MongoIndex[]>;
@@ -71,4 +72,11 @@ export function requireRedisKeyspace(adapter: DatabaseAdapter): RedisKeyspace {
     throw new UnsupportedEngineOperationError(adapter.engine, "redis-keyspace");
   }
   return adapter.redisKeyspace;
+}
+
+export function requireCassandraOperations(adapter: Pick<DatabaseAdapter, "engine" | "cassandra">): CassandraOperations {
+  if (adapter.engine !== "cassandra" || !adapter.cassandra) {
+    throw new UnsupportedEngineOperationError(adapter.engine, "cassandra-keyspaces");
+  }
+  return adapter.cassandra;
 }

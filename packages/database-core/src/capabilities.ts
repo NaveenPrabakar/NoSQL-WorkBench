@@ -4,12 +4,14 @@ export type EngineFeature =
   | "tables" | "partiql" | "vector-search" | "table-schema" | "managed-backups" | "point-in-time-recovery"
   | "collections" | "documents" | "mongo-find" | "aggregation" | "indexes"
   | "redis-keyspace" | "redis-values" | "redis-expiration" | "redis-streams"
+  | "cassandra-keyspaces" | "cassandra-tables" | "cassandra-table-schema" | "cql-read" | "cql-write"
   | "data-transfer";
 
 export type EngineCapabilities =
   | { engine: "dynamodb"; features: readonly EngineFeature[] }
   | { engine: "mongodb"; features: readonly EngineFeature[] }
-  | { engine: "redis"; features: readonly EngineFeature[]; topology: "standalone"; keyTypes: readonly RedisKeyType[] };
+  | { engine: "redis"; features: readonly EngineFeature[]; topology: "standalone"; keyTypes: readonly RedisKeyType[] }
+  | { engine: "cassandra"; features: readonly EngineFeature[] };
 
 const capabilities = {
   dynamodb: {
@@ -25,6 +27,10 @@ const capabilities = {
     topology: "standalone",
     keyTypes: REDIS_KEY_TYPES,
     features: ["redis-keyspace", "redis-values", "redis-expiration", "redis-streams", "data-transfer"],
+  },
+  cassandra: {
+    engine: "cassandra",
+    features: ["cassandra-keyspaces", "cassandra-tables", "cassandra-table-schema", "cql-read"],
   },
 } as const satisfies Record<Engine, EngineCapabilities>;
 
