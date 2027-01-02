@@ -24,26 +24,26 @@ export function Workspace() {
     return isQueryTab(t) ? `Query ${t.split(":")[1]}` : t;
   };
   return (
-    <main className="workbench-pane flex min-h-0 min-w-0 flex-col">
-      <div role="tablist" aria-label="Workspace tabs" className="flex h-9 shrink-0 items-end gap-1 overflow-x-auto border-b border-border bg-raised px-2 pt-1">
-        {openTabs.length === 0 && <span className="pane-heading self-center px-1">Workspace</span>}
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+      <div role="tablist" aria-label="Workspace tabs" className="flex h-10 shrink-0 items-stretch overflow-x-auto border-b border-border bg-raised">
+        {openTabs.length === 0 && <span className="section-label self-center px-4">Workspace</span>}
         {openTabs.map((t) => (
           <div key={t} onClick={() => setActiveTab(t)}
             role="tab" aria-selected={t === activeTab} tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setActiveTab(t); } }}
-            className={`workspace-tab flex h-8 shrink-0 cursor-default items-center gap-1.5 rounded-t border border-b-0 px-2 ${t === activeTab ? "border-border bg-panel font-medium" : "border-transparent text-muted hover:bg-border/40"}`}>
-            {t === LOG_TAB ? <History size={13} className="text-amber-500" /> : redisTabs[t] ? <KeyRound size={13} className="text-accent" /> : isQueryTab(t) ? <SquareTerminal size={13} className="text-ok" /> : <Table2 size={13} className="text-accent" />} <span className="max-w-[220px] truncate">{tabLabel(t)}</span>
+            className={`flex shrink-0 cursor-default items-center gap-2 border-t-2 px-3.5 text-[12px] ${t === activeTab ? "border-accent bg-panel font-medium" : "border-transparent text-muted hover:bg-border/40"}`}>
+            {t === LOG_TAB ? <History size={13} className="text-warn" /> : redisTabs[t] ? <KeyRound size={13} className="text-accent" /> : isQueryTab(t) ? <SquareTerminal size={13} className="text-ok" /> : <Table2 size={13} className="text-accent" />} <span className="max-w-[220px] truncate">{tabLabel(t)}</span>
             <button aria-label={`Close ${tabLabel(t)}`} onClick={(e) => { e.stopPropagation(); closeTab(t); }} className="rounded-sm p-0.5 hover:bg-border"><X size={12} /></button>
           </div>
         ))}
       </div>
       {openTabs.length === 0 && <div className="grid flex-1 place-items-center p-6">
         <div className="max-w-sm text-center">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl border border-border bg-raised text-accent"><PanelsTopLeft size={24} /></div>
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl border border-border bg-panel text-accent"><PanelsTopLeft size={24} /></div>
           <h1 className="text-lg font-semibold">Workspace</h1>
           <p className="mt-1 text-muted">{connection?.engine === "redis" ? `Open a key in Redis database ${connection.redis?.database ?? 0} from Object Explorer.` : connection?.engine === "cassandra" ? "Open a table in Object Explorer to inspect its schema and rows." : connection ? `Open a ${connection.engine === "mongodb" ? "collection" : "table"} in Object Explorer to inspect its data.` : "Connect to a database to browse objects and open a workspace."}</p>
           <div className="mt-4 flex justify-center">
-            {!connection ? <button onClick={() => setShowConnect(true)} className="flex items-center gap-2 rounded bg-accent px-3 py-1.5 text-white dark:text-slate-950"><Plug size={15} />Connections</button> :
-              connection.engine === "dynamodb" && <button onClick={() => newQuery()} className="flex items-center gap-2 rounded bg-accent px-3 py-1.5 text-white dark:text-slate-950"><SquareTerminal size={15} />New query</button>}
+            {!connection ? <button onClick={() => setShowConnect(true)} className="btn-primary"><Plug size={14} />Connections</button> :
+              connection.engine === "dynamodb" && <button onClick={() => newQuery()} className="btn-primary"><SquareTerminal size={15} />New query</button>}
           </div>
         </div>
       </div>}

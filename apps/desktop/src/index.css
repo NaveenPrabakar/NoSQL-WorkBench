@@ -3,26 +3,40 @@
 @tailwind utilities;
 
 :root {
-  --bg: 231 237 241; --panel: 255 255 255; --raised: 243 247 249; --border: 209 219 226;
-  --fg: 32 46 59; --muted: 91 109 123; --accent: 0 111 123; --ok: 24 130 89; --danger: 193 53 62;
-  --chrome: 25 41 54; --chrome-fg: 225 235 240; --chrome-muted: 157 178 191;
+  --bg: 243 245 248; --panel: 255 255 255; --raised: 238 241 245; --border: 216 222 230;
+  --fg: 22 32 43; --muted: 91 105 121; --accent: 15 118 110; --on-accent: 255 255 255;
+  --ok: 19 122 82; --warn: 138 90 0; --danger: 180 35 47;
 }
 .dark {
-  --bg: 19 29 38; --panel: 25 38 49; --raised: 34 49 62; --border: 52 71 85;
-  --fg: 222 232 238; --muted: 151 171 185; --accent: 67 199 192; --ok: 72 201 139; --danger: 248 116 122;
-  --chrome: 14 24 33; --chrome-fg: 225 235 240; --chrome-muted: 157 178 191;
+  --bg: 14 20 27; --panel: 20 28 37; --raised: 27 37 48; --border: 38 51 65;
+  --fg: 230 237 243; --muted: 139 155 172; --accent: 45 212 191; --on-accent: 6 32 29;
+  --ok: 52 211 153; --warn: 251 191 36; --danger: 248 113 113;
 }
 html, body, #root { height: 100%; overflow: hidden; }
-body { @apply bg-bg text-fg antialiased; font: 13px/1.35 "Segoe UI", Inter, system-ui, sans-serif; }
-input, select, textarea { @apply rounded-sm border border-border bg-panel px-2 py-1 text-fg outline-none focus:border-accent; }
-button:disabled { @apply cursor-not-allowed opacity-40; }
-.studio-chrome { background: rgb(var(--chrome)); color: rgb(var(--chrome-fg)); }
-.studio-chrome-muted { color: rgb(var(--chrome-muted)); }
-.workbench-pane { @apply overflow-hidden rounded-md border border-border bg-panel; }
-.pane-heading { @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-muted; }
-.workspace-tab { position: relative; }
-.workspace-tab[aria-selected="true"]::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: rgb(var(--accent)); }
+body { @apply bg-bg text-fg antialiased; font: 13px/1.4 Inter, "Segoe UI", system-ui, sans-serif; }
+
+@layer base {
+  input, select, textarea { @apply rounded-md border border-border bg-bg px-2.5 py-1.5 text-fg outline-none focus:border-accent; }
+  input[type="checkbox"], input[type="radio"] { accent-color: rgb(var(--accent)); }
+  button:focus-visible, [role="tab"]:focus-visible { @apply outline outline-2 outline-offset-1 outline-accent; }
+  button:disabled { @apply cursor-not-allowed opacity-40; }
+}
+
+@layer components {
+  .btn { @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-raised px-3 py-1.5 text-[12px] font-medium hover:bg-border/60; }
+  .btn-primary { @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-accent px-3 py-1.5 text-[12px] font-medium text-on-accent hover:opacity-90; }
+  .btn-ghost { @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-medium text-muted hover:bg-raised hover:text-fg; }
+  .btn-danger { @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-danger/15 px-3 py-1.5 text-[12px] font-medium text-danger hover:bg-danger/25; }
+  .icon-btn { @apply rounded-md p-1 text-muted hover:bg-raised hover:text-fg; }
+  .card { @apply rounded-xl border border-border bg-panel; }
+  .segmented { @apply inline-flex shrink-0 gap-0.5 rounded-lg bg-raised p-[3px]; }
+  .segment { @apply flex items-center gap-1 rounded-md px-3 py-1 text-[12px] text-muted hover:text-fg; }
+  .segment-on { @apply bg-panel font-medium text-fg shadow-sm; }
+  .badge { @apply inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium; }
+  .page-header { @apply flex shrink-0 flex-wrap items-center gap-2.5 px-5 py-3; }
+  .section-label { @apply text-[11px] font-semibold uppercase tracking-wider text-muted; }
+}
+
 .result-grid th { background: rgb(var(--raised)); }
-.result-grid td, .result-grid th { border-color: rgb(var(--border) / .7); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgb(var(--border)); border: 2px solid rgb(var(--panel)); border-radius: 8px; }

@@ -68,7 +68,7 @@ export function MongoAggregation({ collection }: { collection: string }) {
           <input type="number" min={1} max={10000} required value={limit} onChange={(e) => setLimit(Number(e.target.value))}
             className="w-24 rounded border border-border bg-bg px-2 py-1 text-fg" />
         </label>
-        <button disabled={busy} className="rounded bg-accent px-3 py-1 text-white">Run pipeline</button>
+        <button disabled={busy} className="rounded bg-accent px-3 py-1 text-on-accent">Run pipeline</button>
         {busy && <button type="button" disabled={cancelling} onClick={() => void cancel()}
           className="rounded border border-border px-3 py-1">{cancelling ? "Cancelling…" : "Cancel"}</button>}
       </div>

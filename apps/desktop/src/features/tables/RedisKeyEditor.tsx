@@ -74,7 +74,7 @@ export function RedisKeyEditor({ itemKey, mode, onClose, onChanged }: {
       {error && <p role="alert" className="px-3 py-1 text-danger">{error}</p>}
       <div className="flex justify-end gap-2 border-t border-border p-2">
         <button disabled={busy} onClick={onClose} className="rounded border border-border px-3 py-1">Cancel</button>
-        <button disabled={busy || (mode !== "create" && !snapshot) || (mode === "edit" && !snapshot?.value)} onClick={() => void save()} className="rounded bg-accent px-3 py-1 text-white">{busy ? "Working…" : mode === "delete" ? "Confirm delete" : mode === "edit" ? "Confirm replacement" : "Create key"}</button>
+        <button disabled={busy || (mode !== "create" && !snapshot) || (mode === "edit" && !snapshot?.value)} onClick={() => void save()} className="rounded bg-accent px-3 py-1 text-on-accent">{busy ? "Working…" : mode === "delete" ? "Confirm delete" : mode === "edit" ? "Confirm replacement" : "Create key"}</button>
       </div>
     </div>
   </div>;

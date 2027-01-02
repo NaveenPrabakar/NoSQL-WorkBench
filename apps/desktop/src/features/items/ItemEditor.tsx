@@ -27,7 +27,7 @@ export function ItemEditor({ initial, isNew, readOnly, onSave, onClose }: Props)
         {error && <div className="bg-danger/15 px-3 py-1.5 text-danger">{error}</div>}
         <div className="flex justify-end gap-2 border-t border-border p-2">
           <button onClick={onClose} className="rounded-sm border border-border px-3 py-1 hover:bg-raised">{readOnly ? "Close" : "Cancel"}</button>
-          {!readOnly && <button onClick={save} disabled={busy} className="rounded-sm bg-accent px-3 py-1 text-white">{busy ? "Saving…" : "Save"}</button>}
+          {!readOnly && <button onClick={save} disabled={busy} className="rounded-sm bg-accent px-3 py-1 text-on-accent">{busy ? "Saving…" : "Save"}</button>}
         </div>
       </div>
     </div>

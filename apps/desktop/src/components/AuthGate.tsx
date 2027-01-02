@@ -42,9 +42,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (authenticated) return <>{children}</>;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
+    <div className="flex min-h-screen items-center justify-center bg-bg p-6 text-fg">
       <form
-        className="w-full max-w-sm rounded border border-border bg-raised p-5 shadow-xl"
+        className="w-full max-w-sm card p-6 shadow-xl"
         onSubmit={(event) => { event.preventDefault(); void check(token); }}
       >
         <h1 className="mb-1 text-lg font-semibold">NoSQL Studio</h1>
@@ -52,13 +52,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <input
           type="password"
           autoComplete="current-password"
-          className="mb-3 w-full rounded border border-border bg-background px-3 py-2"
+          className="mb-3 w-full rounded border border-border px-3 py-2"
           value={token}
           onChange={(event) => setToken(event.target.value)}
           disabled={checking}
         />
-        {error && <div className="mb-3 text-sm text-red-400">{error}</div>}
-        <button type="submit" disabled={checking || !token.trim()} className="w-full rounded bg-accent px-3 py-2 text-black">
+        {error && <div className="mb-3 text-sm text-danger">{error}</div>}
+        <button type="submit" disabled={checking || !token.trim()} className="w-full rounded bg-accent px-3 py-2 text-on-accent">
           {checking ? "Checking..." : "Unlock"}
         </button>
       </form>

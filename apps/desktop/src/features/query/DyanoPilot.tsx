@@ -335,7 +335,7 @@ export function DyanoPilot({ query, tables, connectionName, region, onApply }: P
           rows={3}
           className="mb-2 w-full resize-y"
         />
-        <button onClick={() => void send()} disabled={busy || (provider === "openai" ? !providerConfig.openai && !apiKey.trim() : !providerConfig.gemini) || !prompt.trim()} className="flex items-center gap-1 rounded-sm bg-accent px-2.5 py-1 text-white">
+        <button onClick={() => void send()} disabled={busy || (provider === "openai" ? !providerConfig.openai && !apiKey.trim() : !providerConfig.gemini) || !prompt.trim()} className="flex items-center gap-1 rounded-sm bg-accent px-2.5 py-1 text-on-accent">
           <Send size={13} />{busy ? "Sending…" : "Send"}
         </button>
       </div>

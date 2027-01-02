@@ -6,6 +6,7 @@ import { studio } from "../../lib/studio";
 
 const REGIONS = ["us-east-1", "us-east-2", "us-west-1", "us-west-2", "eu-west-1", "eu-central-1", "ap-southeast-1", "ap-northeast-1"];
 const DYNAMODB_AUTH_METHODS: AuthMethod[] = ["default", "profile", "keys", "local", "uri"];
+const ENGINES: [Engine, string, string][] = [["dynamodb", "DynamoDB", "AWS or local"], ["mongodb", "MongoDB", "URI or host"], ["redis", "Redis", "Standalone"], ["cassandra", "Cassandra", "CQL cluster"]];
 const AUTH_LABEL: Record<AuthMethod, string> = {
   default: "Default AWS credentials", profile: "AWS profile", keys: "Access keys", local: "DynamoDB Local",
   uri: "Database URI", none: "No authentication", usernamePassword: "Username and password",
@@ -145,6 +146,16 @@ export function ConnectionDialog() {
 
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const pick = (c: SavedConnection) => { setF(fromSaved(c)); setError(null); setNotice(null); setPicked(true); };
+  const chooseEngine = (engine: Engine) => {
+    setF({ ...f, engine, auth: engine === "dynamodb" ? "default" : engine === "cassandra" ? "none" : "uri",
+      region: engine === "dynamodb" ? "us-east-1" : engine,
+      name: engine === "redis" ? "Redis Development" : engine === "mongodb" ? "MongoDB Development" : engine === "cassandra" ? "Cassandra Development" : "AWS Development",
+      host: engine === "redis" ? "127.0.0.1" : "", port: engine === "redis" ? 6379 : engine === "cassandra" ? 9042 : 27017,
+      tlsEnabled: engine === "cassandra" ? false : true,
+      cassandraContactPoints: "127.0.0.1", cassandraLocalDataCenter: "datacenter1", cassandraKeyspace: "", cassandraUsername: "", cassandraPassword: "",
+      connectionString: "", redisDatabase: "0", sshEnabled: false, tlsCaCertificate: "",
+      sshTargetPort: engine === "mongodb" ? 27017 : 8000, allowSchemaChanges: false });
+  };
   const toConfig = (): ConnectionConfig => ({
     id: f.id, name: f.name, engine: f.engine, region: f.region, auth: f.engine === "mongodb" || f.engine === "redis" ? "uri" : f.auth,
     ...(f.engine === "mongodb" ? { connectionString: f.connectionString || undefined, database: f.database || undefined, host: f.host || undefined, port: f.port, tlsEnabled: f.tlsEnabled } : {}),
@@ -267,53 +278,63 @@ export function ConnectionDialog() {
   const cassandraCredentialsNeeded = f.engine === "cassandra" && f.auth === "usernamePassword" && !(existing?.hasSecret && canStoreSecrets);
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-black/50">
-      <div className="flex h-[88vh] max-h-[760px] w-[860px] max-w-[96vw] flex-col border border-border bg-panel shadow-xl">
-        <div className="border-b border-border bg-raised px-3 py-1.5 font-medium">Connections</div>
-        <div className="grid min-h-0 flex-1 grid-cols-[240px_1fr]">
-          <div className="flex min-h-0 flex-col border-r border-border">
-            <div className="min-h-0 flex-1 overflow-auto py-1">
-              {saved.length === 0 && <div className="px-3 py-2 text-muted">No saved connections yet.</div>}
-              {saved.map((c) => (
-                <div key={c.id} onClick={() => pick(c)} onDoubleClick={() => doConnect(configFromSaved(c))}
-                  className={`flex cursor-default items-center gap-2 px-2 py-1.5 ${c.id === f.id ? "bg-accent/25" : "hover:bg-border/40"}`}>
-                  <Server size={15} className="shrink-0 text-ok" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate">{c.name}</div>
-                    <div className="truncate text-[11px] text-muted">{c.environment} · {c.region} · {AUTH_LABEL[c.auth]}</div>
-                  </div>
-                  {c.readOnly ? <Lock size={12} className="text-ok" /> : <Unlock size={12} className={c.allowSchemaChanges ? "text-danger" : "text-amber-500"} />}
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-1 border-t border-border p-1.5">
-              <button onClick={() => { setF(blank()); setError(null); setNotice(null); setPicked(true); }} className="flex flex-1 items-center justify-center gap-1 rounded-sm border border-border bg-raised py-1 hover:bg-border/60"><Plus size={13} />New</button>
-              <button onClick={doDuplicate} disabled={!existing || busy} title="Duplicate connection" aria-label="Duplicate connection" className="rounded-sm border border-border bg-raised px-2 py-1 hover:bg-border/60 disabled:opacity-50"><Copy size={13} /></button>
-              <button onClick={doDelete} disabled={!existing || busy} title="Delete connection" aria-label="Delete connection" className="rounded-sm border border-border bg-raised px-2 py-1 hover:bg-border/60 disabled:opacity-50"><Trash2 size={13} /></button>
-            </div>
-            <div className="flex gap-1 border-t border-border p-1.5">
-              <input ref={importInput} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) void doImport(file); }} />
-              <button onClick={() => importInput.current?.click()} disabled={busy} className="flex flex-1 items-center justify-center gap-1 rounded-sm border border-border bg-raised py-1 hover:bg-border/60 disabled:opacity-50"><Upload size={13} />Import</button>
-              <button onClick={doExport} disabled={busy || saved.length === 0} className="flex flex-1 items-center justify-center gap-1 rounded-sm border border-border bg-raised py-1 hover:bg-border/60 disabled:opacity-50"><Download size={13} />Export</button>
-            </div>
-          </div>
+    <div className="fixed inset-0 z-40 flex flex-col bg-bg">
+      <div className="page-header border-b border-border bg-panel">
+        <div className="mr-auto">
+          <div className="text-[11px] text-muted">NoSQL Studio</div>
+          <h1 className="text-[20px] font-semibold leading-tight">Connections</h1>
+        </div>
+        <input ref={importInput} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) void doImport(file); }} />
+        <button onClick={() => importInput.current?.click()} disabled={busy} className="btn"><Upload size={13} />Import</button>
+        <button onClick={doExport} disabled={busy || saved.length === 0} className="btn"><Download size={13} />Export</button>
+        <button onClick={() => { setF(blank()); setError(null); setNotice(null); setPicked(true); }} className="btn-primary"><Plus size={13} />New connection</button>
+        {connection && <button type="button" onClick={() => setShowConnect(false)} className="btn">Close</button>}
+      </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); doConnect(); }} className="flex min-h-0 flex-col">
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-auto p-4">
-              <label className="block"><span className="text-muted">Name</span><input className="mt-0.5 w-full" value={f.name} onChange={set("name")} /></label>
-              <label className="block"><span className="text-muted">Database engine</span><select className="mt-0.5 w-full" value={f.engine} onChange={(e) => {
-                const engine = e.target.value as Engine;
-                setF({ ...f, engine, auth: engine === "dynamodb" ? "default" : engine === "cassandra" ? "none" : "uri",
-                  region: engine === "dynamodb" ? "us-east-1" : engine,
-                  name: engine === "redis" ? "Redis Development" : engine === "mongodb" ? "MongoDB Development" : engine === "cassandra" ? "Cassandra Development" : "AWS Development",
-                  host: engine === "redis" ? "127.0.0.1" : "", port: engine === "redis" ? 6379 : engine === "cassandra" ? 9042 : 27017,
-                  tlsEnabled: engine === "cassandra" ? false : true,
-                  cassandraContactPoints: "127.0.0.1", cassandraLocalDataCenter: "datacenter1", cassandraKeyspace: "", cassandraUsername: "", cassandraPassword: "",
-                  connectionString: "", redisDatabase: "0", sshEnabled: false, tlsCaCertificate: "",
-                  sshTargetPort: engine === "mongodb" ? 27017 : 8000, allowSchemaChanges: false });
-              }}><option value="dynamodb">Amazon DynamoDB</option><option value="mongodb">MongoDB</option><option value="redis">Redis</option><option value="cassandra">Apache Cassandra</option></select></label>
+      <div className="flex min-h-0 flex-1 gap-3.5 p-4">
+        <div className="card flex w-80 max-w-[34%] shrink-0 flex-col overflow-hidden">
+          <div className="section-label px-4 py-3">Saved</div>
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-auto px-2 pb-2">
+            {saved.length === 0 && <div className="px-2 py-1 text-muted">No saved connections yet.</div>}
+            {saved.map((c) => (
+              <div key={c.id} onClick={() => pick(c)} onDoubleClick={() => doConnect(configFromSaved(c))}
+                className={`flex cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 ${c.id === f.id ? "bg-accent/15" : "hover:bg-raised"}`}>
+                <Server size={15} className={`shrink-0 ${c.id === f.id ? "text-accent" : "text-muted"}`} />
+                <div className="min-w-0 flex-1">
+                  <div className={`truncate ${c.id === f.id ? "font-medium text-accent" : ""}`}>{c.name}</div>
+                  <div className="truncate text-[11px] text-muted">{c.environment} · {c.region} · {AUTH_LABEL[c.auth]}</div>
+                </div>
+                {c.readOnly ? <Lock size={12} className="text-ok" /> : <Unlock size={12} className={c.allowSchemaChanges ? "text-danger" : "text-warn"} />}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <form onSubmit={(e) => { e.preventDefault(); doConnect(); }} className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-auto">
+            <div className="max-w-3xl space-y-3 p-5">
+              <div className="section-label">Database engine</div>
+              <div role="radiogroup" aria-label="Database engine" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                {ENGINES.map(([engine, title, hint]) => (
+                  <button key={engine} type="button" role="radio" aria-checked={f.engine === engine} onClick={() => { if (f.engine !== engine) chooseEngine(engine); }}
+                    className={`rounded-lg border px-3.5 py-3 text-left ${f.engine === engine ? "border-accent bg-accent/15" : "border-border bg-bg hover:bg-raised"}`}>
+                    <span className={`block font-semibold ${f.engine === engine ? "text-accent" : ""}`}>{title}</span>
+                    <span className="block text-[11px] text-muted">{hint}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="section-label pt-2">Connection</div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block"><span className="text-muted">Name</span><input className="mt-0.5 w-full" value={f.name} onChange={set("name")} /></label>
+              <label className="block"><span className="text-muted">Environment</span>
+                <select className="mt-0.5 w-full" value={f.environment} onChange={(e) => setF({ ...f, environment: e.target.value as Environment, allowProductionWrites: false })}>
+                  <option value="development">Development</option><option value="staging">Staging</option><option value="production">Production</option>
+                </select>
+              </label>
+              </div>
               {f.engine === "redis" ? (
-                <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
+                <div className="space-y-2 rounded-lg border border-border bg-raised/40 p-3">
                   <label className="block"><span className="text-muted">Redis connection URI</span><input type="password" autoComplete="off" className="mt-0.5 w-full font-mono text-[11px]" placeholder={existing?.hasSecret && canStoreSecrets ? "Stored securely. Leave blank to keep" : "redis://host:6379/0"} value={f.connectionString} onChange={set("connectionString")} /></label>
                   <div className="text-[11px] text-muted">Use a redis:// or rediss:// URI, or enter a host and port. The database number below takes precedence over the URI path.</div>
                   <div className="grid grid-cols-3 gap-3">
@@ -323,7 +344,7 @@ export function ConnectionDialog() {
                   </div>
                 </div>
               ) : f.engine === "cassandra" ? (
-                <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
+                <div className="space-y-2 rounded-lg border border-border bg-raised/40 p-3">
                   <label className="block"><span className="text-muted">Contact points</span><input className="mt-0.5 w-full" value={f.cassandraContactPoints} onChange={set("cassandraContactPoints")} placeholder="node1.example.com, node2.example.com" /></label>
                   <div className="grid grid-cols-2 gap-3">
                     <label><span className="text-muted">Port</span><input type="number" min={1} max={65535} className="mt-0.5 w-full" value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} /></label>
@@ -341,7 +362,7 @@ export function ConnectionDialog() {
                   <label className="flex items-center gap-2"><input type="checkbox" checked={f.tlsEnabled} onChange={(e) => setF({ ...f, tlsEnabled: e.target.checked })} />Use TLS</label>
                 </div>
               ) : f.engine === "mongodb" ? (
-                <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
+                <div className="space-y-2 rounded-lg border border-border bg-raised/40 p-3">
                   <label className="block"><span className="text-muted">MongoDB connection URI</span><input type="password" autoComplete="off" className="mt-0.5 w-full font-mono text-[11px]" placeholder={existing?.hasSecret && canStoreSecrets ? "Stored securely. Leave blank to keep" : "mongodb://host:27017/database"} value={f.connectionString} onChange={set("connectionString")} /></label>
                   <div className="text-[11px] text-muted">Credentials embedded in the URI are encrypted by the backend and never returned to the renderer. { !canStoreSecrets ? "Secure storage is unavailable; the URI will not be persisted when you save this profile." : ""}</div>
                   <div className="grid grid-cols-2 gap-3"><label><span className="text-muted">Host (optional when URI supplied)</span><input className="mt-0.5 w-full" value={f.host} onChange={set("host")} placeholder="localhost" /></label><label><span className="text-muted">Port</span><input type="number" min={1} max={65535} className="mt-0.5 w-full" value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} /></label></div>
@@ -354,11 +375,6 @@ export function ConnectionDialog() {
                   <select className="mt-0.5 w-full" value={f.auth} onChange={set("auth")}>{DYNAMODB_AUTH_METHODS.map((a) => <option key={a} value={a}>{AUTH_LABEL[a]}</option>)}</select>
                 </label>
               </div>)}
-              <label className="block"><span className="text-muted">Environment</span>
-                <select className="mt-0.5 w-full" value={f.environment} onChange={(e) => setF({ ...f, environment: e.target.value as Environment, allowProductionWrites: false })}>
-                  <option value="development">Development</option><option value="staging">Staging</option><option value="production">Production</option>
-                </select>
-              </label>
               {f.engine === "dynamodb" && f.auth === "profile" && <label className="block"><span className="text-muted">Profile name</span><input className="mt-0.5 w-full" value={f.profile} onChange={set("profile")} /></label>}
               {f.engine === "dynamodb" && f.auth === "keys" && (
                 <>
@@ -370,6 +386,7 @@ export function ConnectionDialog() {
               )}
               {f.engine === "dynamodb" && !f.sshEnabled && (f.auth === "local" || f.endpoint) && <label className="block"><span className="text-muted">Endpoint</span><input className="mt-0.5 w-full" placeholder="http://localhost:8000 or https://…" value={f.endpoint} onChange={set("endpoint")} /></label>}
               {f.engine === "dynamodb" && !f.sshEnabled && f.auth !== "local" && !f.endpoint && <button type="button" className="text-[12px] text-accent" onClick={() => setF({ ...f, endpoint: "http://localhost:8000" })}>Use custom endpoint</button>}
+              <div className="section-label pt-2">Security</div>
               {f.engine !== "redis" && <div className="space-y-1">
                 <label className="block"><span className="text-muted">Custom TLS CA certificate <span className="text-[11px]">(optional PEM)</span></span>
                   <textarea rows={3} className="mt-0.5 w-full font-mono text-[11px]" placeholder="-----BEGIN CERTIFICATE-----" value={f.tlsCaCertificate} onChange={(e) => setF({ ...f, tlsCaCertificate: e.target.value })} />
@@ -379,7 +396,7 @@ export function ConnectionDialog() {
               {f.engine !== "redis" && f.engine !== "cassandra" && <>
               <label className="flex items-center gap-2"><input type="checkbox" checked={f.sshEnabled} onChange={(e) => setF({ ...f, sshEnabled: e.target.checked })} />Use an SSH tunnel</label>
               {f.sshEnabled && (
-                <div className="space-y-2 rounded-sm border border-border bg-raised/40 p-3">
+                <div className="space-y-2 rounded-lg border border-border bg-raised/40 p-3">
                   <div className="grid grid-cols-2 gap-3">
                     <label><span className="text-muted">SSH host</span><input className="mt-0.5 w-full" value={f.sshHost} onChange={(e) => setF({ ...f, sshHost: e.target.value })} /></label>
                     <label><span className="text-muted">SSH port</span><input type="number" min={1} max={65535} className="mt-0.5 w-full" value={f.sshPort} onChange={(e) => setF({ ...f, sshPort: Number(e.target.value) })} /></label>
@@ -396,6 +413,7 @@ export function ConnectionDialog() {
                   {f.sshTls && <label className="block"><span className="text-muted">TLS server name</span><input className="mt-0.5 w-full" placeholder={f.sshTargetHost} value={f.sshTlsServerName} onChange={(e) => setF({ ...f, sshTlsServerName: e.target.value })} /></label>}
                 </div>
               )}</>}
+              <div className="section-label pt-2">Safety</div>
               {f.environment === "production" && (
                 <label className="flex items-start gap-2 rounded-sm border border-danger/40 bg-danger/10 p-2 text-danger">
                   <input type="checkbox" className="mt-0.5" checked={f.allowProductionWrites} onChange={(e) => {
@@ -410,17 +428,20 @@ export function ConnectionDialog() {
               {f.engine !== "redis" && <label className={`flex items-start gap-2 ${f.readOnly ? "opacity-50" : ""}`}><input type="checkbox" className="mt-0.5" disabled={f.readOnly} checked={f.allowSchemaChanges} onChange={(e) => setF({ ...f, allowSchemaChanges: e.target.checked })} />
                 <span>Allow schema changes <span className="text-muted">(manage tables, indexes, backups, and recovery; needs read/write)</span></span></label>}
               <label className="flex items-center gap-2"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Remember this connection</label>
-              {error && <div className="rounded-sm bg-danger/15 p-2 text-danger">{error}</div>}
-              {notice && <div className="rounded-sm bg-ok/15 p-2 text-ok">{notice}</div>}
             </div>
-            <div className="flex justify-end gap-2 border-t border-border p-2">
-              {connection && <button type="button" onClick={() => setShowConnect(false)} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Close</button>}
-              <button type="button" onClick={doSave} disabled={busy || !f.name.trim()} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Save</button>
-              {(f.engine === "redis" || f.engine === "cassandra") && <button type="button" onClick={doTest} disabled={busy || !f.name.trim()} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Test connection</button>}
-              <button disabled={busy || (keysNeeded && (!f.accessKeyId || !f.secretAccessKey)) || (cassandraCredentialsNeeded && (!f.cassandraUsername || !f.cassandraPassword)) || (f.engine === "mongodb" && !f.connectionString.trim() && (!f.host.trim() || !f.database.trim()))} className="rounded-sm bg-accent px-4 py-1.5 text-white">{busy ? "Connecting…" : "Connect"}</button>
+          </div>
+          <div className="border-t border-border px-5 py-3">
+            {error && <div className="mb-2 max-h-24 overflow-auto rounded-lg bg-danger/15 p-2 text-danger">{error}</div>}
+            {notice && <div className="mb-2 rounded-lg bg-ok/15 p-2 text-ok">{notice}</div>}
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={doDelete} disabled={!existing || busy} aria-label="Delete connection" className="btn-danger"><Trash2 size={13} />Delete</button>
+              <button type="button" onClick={doDuplicate} disabled={!existing || busy} aria-label="Duplicate connection" className="btn"><Copy size={13} />Duplicate</button>
+              <button type="button" onClick={doSave} disabled={busy || !f.name.trim()} className="btn ml-auto">Save</button>
+              {(f.engine === "redis" || f.engine === "cassandra") && <button type="button" onClick={doTest} disabled={busy || !f.name.trim()} className="btn">Test connection</button>}
+              <button disabled={busy || (keysNeeded && (!f.accessKeyId || !f.secretAccessKey)) || (cassandraCredentialsNeeded && (!f.cassandraUsername || !f.cassandraPassword)) || (f.engine === "mongodb" && !f.connectionString.trim() && (!f.host.trim() || !f.database.trim()))} className="btn-primary px-5">{busy ? "Connecting…" : "Connect"}</button>
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
     </div>
   );

@@ -7,8 +7,8 @@ import { queryClient } from "../lib/queryClient";
 
 type Theme = "dark" | "light";
 const loadTheme = (): Theme => {
-  try { return localStorage.getItem("nosql-studio.theme") === "dark" ? "dark" : "light"; }
-  catch { return "light"; }
+  try { return localStorage.getItem("nosql-studio.theme") === "light" ? "light" : "dark"; }
+  catch { return "dark"; }
 };
 export interface RunStats { rows: number; scanned?: number; ms: number; cu?: number }
 export const isQueryTab = (id: string) => id.startsWith("query:");
@@ -111,7 +111,7 @@ export const useApp = create<AppState>((set, get) => ({
   queryParams: {},
   queries: [],
   queryCount: 0,
-  browserWidth: 270,
+  browserWidth: 264,
   showConnect: true,
 
   toggleTheme: () =>

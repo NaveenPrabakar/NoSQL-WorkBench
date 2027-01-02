@@ -33,12 +33,12 @@ export function DataGrid({ items, keyNames, scores, selected, onSelect, onOpen, 
   if (items.length === 0) return <div className="grid h-full place-items-center text-muted">No items</div>;
 
   return (
-    <table className="result-grid w-max min-w-full border-collapse text-[12px]">
+    <table className="result-grid w-max min-w-full border-collapse font-mono text-[12px]">
       <thead className="sticky top-0 z-10 bg-raised">
         <tr>
-          <th className="w-10 border border-border px-2 py-1.5 text-right font-normal text-muted">#</th>
+          <th className="w-10 border-b border-border px-2 py-2 text-right font-normal text-muted">#</th>
           {columns.map((c) => (
-            <th key={c} onClick={scores ? undefined : () => toggleSort(c)} className={`${scores ? "" : "cursor-pointer hover:bg-border/50"} select-none whitespace-nowrap border border-border px-3 py-1.5 text-left font-semibold`}>
+            <th key={c} onClick={scores ? undefined : () => toggleSort(c)} className={`${scores ? "" : "cursor-pointer hover:bg-border/50"} select-none whitespace-nowrap border-b border-border px-3 py-2 text-left font-sans font-semibold text-muted`}>
               <span className="inline-flex items-center gap-1">
                 {keyNames.includes(c) && <KeyRound size={11} className="text-amber-500" />}{c}
                 {columnTypes && <span className="font-normal text-muted">{columnTypes[c]}</span>}
@@ -46,20 +46,20 @@ export function DataGrid({ items, keyNames, scores, selected, onSelect, onOpen, 
               </span>
             </th>
           ))}
-          {scores && <th className="border border-border px-2 py-1 text-right font-medium">Score</th>}
+          {scores && <th className="border-b border-border px-2 py-2 text-right font-medium">Score</th>}
         </tr>
       </thead>
       <tbody>
         {order.map((i, row) => (
-          <tr key={i} onClick={() => onSelect(i)} onDoubleClick={() => onOpen(i)} className={selected === i ? "bg-accent/20" : row % 2 ? "bg-raised/50" : ""}>
-            <td className="border border-border px-1 py-0.5 text-right text-muted">{row + 1}</td>
+          <tr key={i} onClick={() => onSelect(i)} onDoubleClick={() => onOpen(i)} className={`cursor-default border-b border-border/70 ${selected === i ? "bg-accent/15" : "hover:bg-raised/60"}`}>
+            <td className="px-2 py-2 text-right text-muted">{row + 1}</td>
             {columns.map((c) => {
               const v = items[i][c];
               return (
-                <td key={c} title={show(v)} className={`max-w-[340px] truncate whitespace-nowrap border border-border px-2 py-0.5 ${v === null ? "italic text-muted" : typeof v === "number" ? "text-right" : ""}`}>{show(v)}</td>
+                <td key={c} title={show(v)} className={`max-w-[340px] truncate whitespace-nowrap px-3 py-2 ${v === null ? "italic text-muted" : typeof v === "number" ? "text-right" : ""}`}>{show(v)}</td>
               );
             })}
-            {scores && <td className="border border-border px-2 py-0.5 text-right" title={String(scores[i])}>{scores[i]}</td>}
+            {scores && <td className="px-3 py-2 text-right" title={String(scores[i])}>{scores[i]}</td>}
           </tr>
         ))}
       </tbody>

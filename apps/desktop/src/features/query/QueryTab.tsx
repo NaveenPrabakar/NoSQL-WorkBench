@@ -48,7 +48,7 @@ export function QueryTab({ id }: { id: string }) {
   const [editorHeight, setEditorHeight] = useState(240);
   const resizeEditor = (height: number) => {
     const available = splitHost.current?.clientHeight ?? 500;
-    setEditorHeight(Math.max(90, Math.min(height, Math.max(90, available - 130))));
+    setEditorHeight(Math.max(90, Math.min(height, Math.max(90, available - 220))));
   };
   const draft = useApp((s) => s.drafts[id] ?? "");
   const readOnly = useApp((s) => s.connection?.readOnly ?? true);
@@ -172,15 +172,18 @@ export function QueryTab({ id }: { id: string }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 bg-panel">
-      <div ref={splitHost} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-bg/40 p-2">
-        <button onClick={() => run()} disabled={busy} title="Run (Ctrl+Enter)" className="flex items-center gap-1 rounded-sm bg-accent px-2.5 py-1 text-white"><Play size={13} />Run</button>
-        <button onClick={() => { setPilotLoaded(true); setPilotOpen((open) => !open); }} aria-pressed={pilotOpen} title="Toggle DyanoPilot" className={`flex items-center gap-1 rounded-sm border border-border px-2 py-1 ${pilotOpen ? "bg-accent text-white" : "bg-raised hover:bg-border/60"}`}><Sparkles size={13} />DyanoPilot</button>
-        <button onClick={explain} disabled={busy || analyzing || !isSelect(text.trim())} title="Analyze likely DynamoDB access path without running the query" className="flex items-center gap-1 rounded-sm border border-border bg-raised px-2 py-1 hover:bg-border/60">{analyzing ? "Analyzing…" : "Explain (estimate)"}</button>
-        <button onClick={() => { setText(""); setDraft(id, ""); }} className="flex items-center gap-1 rounded-sm border border-border bg-raised px-2 py-1 hover:bg-border/60"><Eraser size={13} />Clear</button>
-        <button onClick={openExport} disabled={!isSelect(text.trim())} title="Export every row this SELECT returns" className="flex items-center gap-1 rounded-sm border border-border bg-raised px-2 py-1 hover:bg-border/60"><Download size={13} />Export</button>
-        <button onClick={() => setSaving(true)} disabled={!text.trim()} className="flex items-center gap-1 rounded-sm border border-border bg-raised px-2 py-1 hover:bg-border/60"><Bookmark size={13} />{existing ? "Update" : "Save"}</button>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="page-header">
+        <div className="mr-auto min-w-0">
+          <div className="truncate text-[11px] text-muted">{connection?.name} / Queries</div>
+          <h1 className="truncate text-[20px] font-semibold leading-tight">{existing?.name ?? `Query ${id.split(":")[1]}`}</h1>
+        </div>
+        <span className="badge bg-raised text-muted">PartiQL · {readOnly ? "SELECT only" : "Read / write"}</span>
+        <button onClick={() => { setPilotLoaded(true); setPilotOpen((open) => !open); }} aria-pressed={pilotOpen} title="Toggle DyanoPilot" className={pilotOpen ? "btn-primary" : "btn"}><Sparkles size={13} />DyanoPilot</button>
+        <button onClick={explain} disabled={busy || analyzing || !isSelect(text.trim())} title="Analyze likely DynamoDB access path without running the query" className="btn">{analyzing ? "Analyzing…" : "Explain (estimate)"}</button>
+        <button onClick={() => { setText(""); setDraft(id, ""); }} className="btn"><Eraser size={13} />Clear</button>
+        <button onClick={openExport} disabled={!isSelect(text.trim())} title="Export every row this SELECT returns" className="btn"><Download size={13} />Export</button>
+        <button onClick={() => setSaving(true)} disabled={!text.trim()} className="btn"><Bookmark size={13} />{existing ? "Update" : "Save"}</button>
         <select value="" onChange={(e) => {
           if (!e.target.value) return;
           const entry = history[Number(e.target.value)];
@@ -191,20 +194,11 @@ export function QueryTab({ id }: { id: string }) {
           <option value="">History ({history.length})…</option>
           {history.map((h, i) => <option key={i} value={String(i)}>{h.statement.replace(/\s+/g, " ").slice(0, 80)}{h.parameters ? ` · ${h.parameters}` : ""}</option>)}
         </select>
-        <label className="flex items-center gap-1 text-muted" title="Applies to each request; Load more may issue more requests. This is not a total capacity cap.">Page size
-          <select value={limit} onChange={(e) => {
-            const size = Number(e.target.value);
-            setLimit(size);
-            try { localStorage.setItem(PAGE_SIZE_KEY, String(size)); } catch { /* storage unavailable */ }
-          }}>{PAGE_SIZES.map((n) => <option key={n}>{n}</option>)}</select>
-        </label>
-        <input className="min-w-[160px] flex-1 font-mono text-[12px]" placeholder='Parameters for ? placeholders, e.g. ["abc", 42]' value={paramsText} onChange={(e) => { setParamsText(e.target.value); setQueryParams(id, e.target.value); }} />
-        <span className="text-[11px] text-muted">{readOnly ? "Read-only: SELECT only" : "Read / write"}</span>
+        <button onClick={() => run()} disabled={busy} title="Run (Ctrl+Enter)" className="btn-primary"><Play size={13} />Run</button>
       </div>
-
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-raised px-3">
-        <span className="pane-heading">Query editor</span><span className="text-[11px] text-muted">PartiQL</span>
-      </div>
+      <div className="flex min-h-0 flex-1 gap-3.5 px-5 pb-4">
+      <div ref={splitHost} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      <div className="card flex shrink-0 flex-col overflow-hidden">
       <div style={{ height: editorHeight }} className="min-h-[90px] shrink-0 overflow-hidden">
         <Suspense fallback={<div className="p-2 text-muted">Loading editor…</div>}>
           <SqlEditor value={text} onChange={(v) => { setText(v); setDraft(id, v); setAnalysis(null); }} onRun={() => run()} />
@@ -220,22 +214,35 @@ export function QueryTab({ id }: { id: string }) {
           if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); resizeEditor(editorHeight + (e.key === "ArrowUp" ? -20 : 20)); }
         }}
         className="h-1.5 shrink-0 cursor-row-resize touch-none border-y border-border bg-raised hover:bg-accent/30 focus:bg-accent/30" />
+      <div className="flex items-center gap-2.5 px-3 py-2">
+        <span className="section-label">Parameters</span>
+        <input className="min-w-[160px] flex-1 font-mono text-[12px]" placeholder='Parameters for ? placeholders, e.g. ["abc", 42]' value={paramsText} onChange={(e) => { setParamsText(e.target.value); setQueryParams(id, e.target.value); }} />
+        <label className="flex items-center gap-1.5 text-muted" title="Applies to each request; Load more may issue more requests. This is not a total capacity cap.">Page size
+          <select value={limit} onChange={(e) => {
+            const size = Number(e.target.value);
+            setLimit(size);
+            try { localStorage.setItem(PAGE_SIZE_KEY, String(size)); } catch { /* storage unavailable */ }
+          }}>{PAGE_SIZES.map((n) => <option key={n}>{n}</option>)}</select>
+        </label>
+      </div>
+      </div>
 
-      {error && <div className="bg-danger/15 px-3 py-1.5 text-danger">{error}</div>}
-      {message && <div className={`${message.includes("Potential full-table scan") || message.includes("Could not ") ? "bg-amber-500/15 text-amber-500" : "bg-ok/15 text-ok"} px-3 py-1.5`}>{message}</div>}
+      {error && <div className="rounded-md bg-danger/15 px-3 py-1.5 text-danger">{error}</div>}
+      {message && <div className={`${message.includes("Potential full-table scan") || message.includes("Could not ") ? "bg-warn/15 text-warn" : "bg-accent/15 text-accent"} rounded-md px-3 py-1.5`}>{message}</div>}
       {analysis && (
-        <div className={`border-b border-border px-3 py-2 text-[12px] ${analysis.likelyScan ? "bg-amber-500/10 text-amber-500" : "bg-ok/10 text-ok"}`} aria-live="polite">
+        <div className={`rounded-md px-3 py-2 text-[12px] ${analysis.likelyScan ? "bg-warn/15 text-warn" : "bg-accent/15 text-accent"}`} aria-live="polite">
           <div className="font-semibold">Best-effort local analysis · not a DynamoDB EXPLAIN plan · query was not executed</div>
           <div>Table: {analysis.table} · {analysis.accessPath ? `Likely keyed access via ${analysis.accessPath}.` : "No partition-key equality recognized; a scan is likely."}</div>
           {analysis.likelyScan && <div>Inspect the key condition before running; page size is per request and does not cap total read capacity.</div>}
         </div>
       )}
 
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-raised px-3">
-        <span className="pane-heading">Results</span>
-        <div className="flex overflow-hidden rounded border border-border">
+      <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-1.5">
+        <span className="text-[12px] font-semibold">Results</span>
+        <div className="segmented">
           {([["table", Table], ["json", Braces], ["tree", ListTree], ["documents", FileText]] as const).map(([v, Icon]) => (
-            <button key={v} title={`${v[0].toUpperCase()}${v.slice(1)} view`} aria-label={`${v} result view`} aria-pressed={view === v} onClick={() => setView(v)} className={`px-2 py-1 ${view === v ? "bg-accent/15 text-accent" : "bg-panel hover:bg-raised"}`}><Icon size={13} /></button>
+            <button key={v} title={`${v[0].toUpperCase()}${v.slice(1)} view`} aria-label={`${v} result view`} aria-pressed={view === v} onClick={() => setView(v)} className={`segment ${view === v ? "segment-on" : ""}`}><Icon size={13} /></button>
           ))}
         </div>
       </div>
@@ -243,9 +250,10 @@ export function QueryTab({ id }: { id: string }) {
         <ResultViewer view={view} items={items} keyNames={[]} selected={selected} onSelect={setSelected} onOpen={(i) => setViewing(items[i])} />
       </div>
 
-      <div className="flex items-center justify-between border-t border-border bg-raised px-2 py-1">
+      <div className="flex items-center justify-between border-t border-border px-3 py-1.5 text-[11px]">
         <span className="text-muted">{items.length.toLocaleString()} row{items.length === 1 ? "" : "s"}{nextToken ? " · more available" : ""} · page size {limit} per request · Ctrl+Enter to run</span>
-        <button onClick={() => run(true)} disabled={!nextToken || busy} className="flex items-center gap-1 rounded-sm border border-border bg-panel px-2 py-0.5 hover:bg-border/60"><ChevronsDown size={13} />Load more</button>
+        <button onClick={() => run(true)} disabled={!nextToken || busy} className="btn-ghost"><ChevronsDown size={13} />Load more</button>
+      </div>
       </div>
 
       <Suspense fallback={null}>
@@ -260,7 +268,7 @@ export function QueryTab({ id }: { id: string }) {
       </Suspense>
       {viewing && <ItemEditor initial={viewing} isNew={false} readOnly onSave={async () => null} onClose={() => setViewing(null)} />}
       </div>
-      <aside className={`${pilotOpen ? "flex" : "hidden"} min-h-0 w-[360px] max-w-[45vw] shrink-0 flex-col border-l border-border bg-panel`} aria-label="DyanoPilot assistant">
+      <aside className={`${pilotOpen ? "flex" : "hidden"} card min-h-0 w-[340px] max-w-[45vw] shrink-0 flex-col overflow-hidden`} aria-label="DyanoPilot assistant">
         {pilotLoaded && <Suspense fallback={<div className="p-3 text-muted">Loading DyanoPilot…</div>}>
           <DyanoPilot
             query={text}
@@ -271,6 +279,7 @@ export function QueryTab({ id }: { id: string }) {
           />
         </Suspense>}
       </aside>
+      </div>
     </div>
   );
 }

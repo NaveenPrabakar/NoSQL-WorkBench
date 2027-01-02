@@ -100,7 +100,7 @@ export function MongoIndexes({ collection }: { collection: string }) {
         <textarea value={partial} onChange={(e) => setPartial(e.target.value)} rows={2} className="border border-border bg-bg p-2 font-mono" />
       </label>
       <div className="flex gap-2">
-        <button disabled={busy} className="rounded bg-accent px-3 py-1 text-white">{busy ? "Working…" : "Create"}</button>
+        <button disabled={busy} className="rounded bg-accent px-3 py-1 text-on-accent">{busy ? "Working…" : "Create"}</button>
         <button type="button" disabled={busy} onClick={() => setCreating(false)} className="rounded border border-border px-3 py-1">Cancel</button>
       </div>
     </form>}
