@@ -1,8 +1,10 @@
-import { Client, policies, type ClientOptions } from "cassandra-driver";
+import { Client, policies, types, type ClientOptions } from "cassandra-driver";
 import { CassandraDatabaseAdapter } from "@nosql-studio/database-core";
 import type {
-  CassandraColumn, CassandraOperations, CassandraQueryPage, CassandraSelectRequest, CassandraTableSchema, ConnectionConfig,
+  CassandraColumn, CassandraOperations, CassandraQueryPage, CassandraReadConsistency, CassandraSelectRequest, CassandraTableSchema, ConnectionConfig,
 } from "@nosql-studio/shared-types";
+import { browseStatement, checkSelect } from "./cql";
+import { plainValue, typeName, type DriverType } from "./values";
 
 /** Driver options for a saved profile. The keyspace is checked after connecting, so the driver never issues USE. */
 export function cassandraClientOptions(config: ConnectionConfig): ClientOptions {
@@ -31,6 +33,11 @@ export function cassandraClientOptions(config: ConnectionConfig): ClientOptions 
 }
 
 type Row = Record<string, unknown>;
+
+const CONSISTENCY: Record<CassandraReadConsistency, number> = {
+  LOCAL_ONE: types.consistencies.localOne, ONE: types.consistencies.one, TWO: types.consistencies.two, THREE: types.consistencies.three,
+  LOCAL_QUORUM: types.consistencies.localQuorum, QUORUM: types.consistencies.quorum, ALL: types.consistencies.all,
+};
 
 const columnRank = { "partition-key": 0, "clustering-key": 1, static: 2, regular: 2 } as const;
 
@@ -69,7 +76,7 @@ export class CassandraDbAdapter extends CassandraDatabaseAdapter {
       return rows.map((row) => String(row.table_name)).sort((a, b) => a.localeCompare(b));
     }),
     describeTable: (keyspace, table) => this.exclusive(() => this.tableSchema(keyspace, table)),
-    executeSelect: async (_request: CassandraSelectRequest): Promise<CassandraQueryPage> => this.unsupported("cql-read"),
+    executeSelect: (request) => this.exclusive(() => this.select(request)),
   };
 
   constructor(private readonly makeClient: (options: ClientOptions) => Client = (options) => new Client(options)) { super(); }
@@ -127,6 +134,39 @@ export class CassandraDbAdapter extends CassandraDatabaseAdapter {
   private async requireKeyspace(client: Client, keyspace: string): Promise<void> {
     const found = await this.rows(client, "SELECT keyspace_name FROM system_schema.keyspaces WHERE keyspace_name = ?", [keyspace]);
     if (!found.length) throw new Error(`Keyspace "${keyspace}" does not exist.`);
+  }
+
+  private async select(request: CassandraSelectRequest): Promise<CassandraQueryPage> {
+    const { keyspace, table, statement, partitionKey } = request;
+    const client = this.live();
+    if (statement !== undefined && partitionKey) throw new Error("Send either a statement or partition key values, not both.");
+    const { query, params } = statement === undefined
+      ? browseStatement(await this.tableSchema(keyspace, table), partitionKey)
+      : { query: checkSelect(statement, keyspace, table), params: [] };
+    const started = Date.now();
+    let result;
+    try {
+      result = await client.execute(query, params, {
+        prepare: true, autoPage: false, fetchSize: request.pageSize, pageState: request.pagingState,
+        consistency: CONSISTENCY[request.consistency],
+      });
+    } catch (error) {
+      throw await this.explain(error, keyspace, table);
+    }
+    const rows = ((result.rows ?? []) as unknown as Row[]).map((row) => plainValue({ ...row }) as Row);
+    const columns = ((result.columns ?? []) as unknown as { name: string; type: DriverType }[])
+      .map(({ name, type }) => ({ name, type: typeName(type) }));
+    return { columns, rows, rowCount: rows.length, pagingState: result.pageState ?? null, ms: Date.now() - started };
+  }
+
+  /** The server answers an unsupported WHERE clause by suggesting ALLOW FILTERING, which is not offered here. */
+  private async explain(error: unknown, keyspace: string, table: string): Promise<unknown> {
+    if (!(error instanceof Error) || !error.message.includes("ALLOW FILTERING")) return error;
+    const { columns } = await this.tableSchema(keyspace, table);
+    const names = (kind: CassandraColumn["kind"]) => columns.filter((c) => c.kind === kind).map((c) => c.name).join(", ");
+    const clustering = names("clustering-key");
+    return new Error(`Cassandra cannot run this without filtering rows. Restrict every partition key column (${names("partition-key")}) with = or IN` +
+      (clustering ? `, then clustering columns in order (${clustering}).` : "."));
   }
 
   private async tableSchema(keyspace: string, table: string): Promise<CassandraTableSchema> {

@@ -10,16 +10,17 @@ const cmp = (a: unknown, b: unknown) => {
   return show(a).localeCompare(show(b), undefined, { numeric: true });
 };
 
-interface Props { items: Item[]; keyNames: string[]; scores?: number[]; selected: number | null; onSelect: (i: number) => void; onOpen: (i: number) => void }
+interface Props { items: Item[]; keyNames: string[]; scores?: number[]; selected: number | null; onSelect: (i: number) => void; onOpen: (i: number) => void; columns?: string[]; columnTypes?: Record<string, string> }
 
-export function DataGrid({ items, keyNames, scores, selected, onSelect, onOpen }: Props) {
+export function DataGrid({ items, keyNames, scores, selected, onSelect, onOpen, columns: ordered, columnTypes }: Props) {
   const [sort, setSort] = useState<{ col: string; dir: 1 | -1 } | null>(null);
 
   const columns = useMemo(() => {
+    if (ordered) return ordered;
     const all = new Set<string>();
     items.forEach((i) => Object.keys(i).forEach((k) => all.add(k)));
     return [...keyNames, ...[...all].filter((k) => !keyNames.includes(k)).sort()];
-  }, [items, keyNames]);
+  }, [items, keyNames, ordered]);
 
   const order = useMemo(() => {
     const idx = items.map((_, i) => i);
@@ -40,6 +41,7 @@ export function DataGrid({ items, keyNames, scores, selected, onSelect, onOpen }
             <th key={c} onClick={scores ? undefined : () => toggleSort(c)} className={`${scores ? "" : "cursor-pointer hover:bg-border/50"} select-none whitespace-nowrap border border-border px-3 py-1.5 text-left font-semibold`}>
               <span className="inline-flex items-center gap-1">
                 {keyNames.includes(c) && <KeyRound size={11} className="text-amber-500" />}{c}
+                {columnTypes && <span className="font-normal text-muted">{columnTypes[c]}</span>}
                 {sort?.col === c && (sort.dir === 1 ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
               </span>
             </th>

@@ -16,6 +16,9 @@ for keyspace in ("shop_e2e", "empty_e2e"):
     cql(f"CREATE KEYSPACE {keyspace} WITH replication = {{'class': 'SimpleStrategy', 'replication_factor': 1}}")
 cql("CREATE TABLE shop_e2e.events (tenant text, region text, day date, at timestamp, owner text static, payload text, "
     "PRIMARY KEY ((tenant, region), day, at)) WITH CLUSTERING ORDER BY (day DESC, at ASC)")
+cql("".join(
+    f"INSERT INTO shop_e2e.events (tenant, region, day, at, payload) VALUES ('acme', 'eu', '2026-01-01', '2026-01-01T00:00:{i:02}Z', 'note-{i:02}');"
+    for i in range(30)))
 
 errors = []
 with sync_playwright() as p:
@@ -50,6 +53,35 @@ with sync_playwright() as p:
         "tenanttextPartition key", "regiontextPartition key", "daydateClustering keyDESC",
         "attimestampClustering keyASC", "ownertextStatic", "payloadtextRegular",
     ])
+
+    main.get_by_role("tab", name="Rows", exact=True).click()
+    rows = main.get_by_test_id("cassandra-rows").locator("tbody tr")
+    main.get_by_role("textbox", name="tenant text").fill("acme")
+    main.get_by_role("textbox", name="region text").fill("eu")
+    main.get_by_role("button", name="Read partition").click()
+    expect(rows).to_have_count(25)
+    expect(rows.first).to_contain_text("note-00")
+    main.get_by_role("button", name="Next").click()
+    expect(rows).to_have_count(5)
+    expect(main.get_by_role("button", name="Next")).to_be_disabled()
+    main.get_by_role("button", name="Previous").click()
+    expect(rows).to_have_count(25)
+
+    main.get_by_role("tab", name="CQL", exact=True).click()
+    expect(main.get_by_test_id("cassandra-rows")).to_have_count(0)  # switching modes drops the old result
+
+    def run_cql(statement):
+        main.locator(".monaco-editor .view-lines").click()
+        page.keyboard.press("Control+A")
+        page.keyboard.insert_text(statement)
+        main.get_by_role("button", name="Run query").click()
+
+    run_cql("SELECT * FROM shop_e2e.events ALLOW FILTERING")
+    expect(main.get_by_role("alert")).to_contain_text("ALLOW FILTERING is not supported")
+    run_cql("SELECT payload FROM shop_e2e.events WHERE tenant = 'acme' AND region = 'eu' LIMIT 3")
+    expect(rows).to_have_count(3)
+    expect(main.get_by_role("alert")).to_have_count(0)
+    main.get_by_role("tab", name="Schema", exact=True).click()
 
     page.get_by_label("Filter objects").fill("even")
     expect(node("events")).to_be_visible()

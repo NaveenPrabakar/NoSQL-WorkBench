@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConnectionConfig } from "@nosql-studio/shared-types";
+import { types } from "cassandra-driver";
 import { requireCassandraOperations, UnsupportedEngineOperationError } from "../packages/database-core/src/index";
 import { CassandraDbAdapter, cassandraClientOptions } from "../packages/cassandra-adapter/src/index";
+import { browseStatement, checkSelect } from "../packages/cassandra-adapter/src/cql";
+import { plainValue, typeName } from "../packages/cassandra-adapter/src/values";
+import type { CassandraSelectRequest, CassandraTableSchema } from "@nosql-studio/shared-types";
 
 const config: ConnectionConfig = {
   id: "test", name: "Cassandra", engine: "cassandra", auth: "none", region: "cassandra",
@@ -128,9 +132,91 @@ test("table schema keeps key order and clustering direction", async () => {
 
 test("operations outside discovery are reported as unsupported", async () => {
   const adapter = new CassandraDbAdapter(fakeDriver().factory);
-  await assert.rejects(adapter.cassandra.executeSelect({ keyspace: "app", statement: "SELECT * FROM events", pageSize: 10 }),
-    (error: unknown) => error instanceof UnsupportedEngineOperationError && error.feature === "cql-read");
   await assert.rejects(adapter.putItem("events", {}), UnsupportedEngineOperationError);
   await assert.rejects(adapter.listTables(), UnsupportedEngineOperationError);
   await assert.rejects(adapter.executeStatement({ statement: "SELECT 1" }), UnsupportedEngineOperationError);
+});
+
+test("only one SELECT against the open table is accepted", () => {
+  const check = (statement: string) => checkSelect(statement, "app", "events");
+  assert.equal(check("SELECT * FROM app.events"), "SELECT * FROM app.events");
+  assert.equal(check('select * from App."events" where a = \'x;? allow filtering\';'), 'select * from App."events" where a = \'x;? allow filtering\'');
+  assert.equal(check("-- from other.table\nSELECT * /* ; */ FROM app . events; // done"), "-- from other.table\nSELECT * /* ; */ FROM app . events // done");
+  assert.equal(checkSelect('SELECT "from" FROM "App"."Odd""Name"', "App", 'Odd"Name'), 'SELECT "from" FROM "App"."Odd""Name"');
+
+  assert.throws(() => check("DELETE FROM app.events WHERE a = 1"), /Only SELECT/);
+  assert.throws(() => check(""), /Only SELECT/);
+  assert.throws(() => check("SELECT * FROM app.events; DROP TABLE app.events"), /one statement/);
+  assert.throws(() => check("SELECT * FROM app.events WHERE a = ?"), /Bind markers/);
+  assert.throws(() => check("SELECT * FROM app.events ALLOW /* */ FILTERING"), /ALLOW FILTERING is not supported/);
+  for (const other of ["events", "app.other", "other.events", 'app."Events"']) {
+    assert.throws(() => check(`SELECT * FROM ${other}`), /can only query "app"\."events"/);
+  }
+  assert.throws(() => check("SELECT * FROM app.events WHERE a = 'open"), /unterminated/);
+  assert.throws(() => check("SELECT * FROM app.events /* open"), /unterminated comment/);
+});
+
+const schema = (...keys: [string, string][]): CassandraTableSchema => ({
+  keyspace: "app", table: "events",
+  columns: keys.map(([name, type], position) => ({ name, type, kind: "partition-key", position })),
+});
+
+test("browsing needs the whole partition key and converts each value to its type", () => {
+  assert.deepEqual(browseStatement(schema(["id", "int"])), { query: 'SELECT * FROM "app"."events"', params: [] });
+  const built = browseStatement(schema(["Tenant", "text"], ["n", "int"], ["big", "bigint"]), { big: "9223372036854775807", n: "-5", Tenant: "a'b" });
+  assert.equal(built.query, 'SELECT * FROM "app"."events" WHERE "Tenant" = ? AND "n" = ? AND "big" = ?');
+  assert.deepEqual(built.params.slice(0, 2), ["a'b", -5]);
+  assert.equal(String(built.params[2]), "9223372036854775807");
+
+  assert.throws(() => browseStatement(schema(["a", "text"], ["b", "text"]), { a: "x" }), /every partition key column \(a, b\)/);
+  assert.throws(() => browseStatement(schema(["a", "text"]), { other: "x" }), /every partition key column/);
+  assert.throws(() => browseStatement(schema(["a", "int"]), { a: "1.5" }), /"a": Expected a whole number/);
+  assert.throws(() => browseStatement(schema(["a", "tinyint"]), { a: "128" }), /whole number/);
+  assert.throws(() => browseStatement(schema(["a", "uuid"]), { a: "nope" }), /UUID/);
+  assert.throws(() => browseStatement(schema(["a", "timestamp"]), { a: "2026-01-01T10:00:00" }), /timestamp/);
+  assert.throws(() => browseStatement(schema(["a", "blob"]), { a: "0x00" }), /Use the CQL tab/);
+});
+
+test("driver values become exact, readable JSON", () => {
+  assert.deepEqual(plainValue({
+    long: types.Long.fromString("9223372036854775807"), decimal: types.BigDecimal.fromString("1.50"),
+    date: types.LocalDate.fromString("2026-01-31"), at: new Date("2026-01-31T13:00:00Z"), blob: Buffer.from([0, 255]),
+    set: new Set([1]), map: { inner: [types.Integer.fromString("123456789012345678901234567890")] },
+    tuple: new types.Tuple(1, "a"), nan: NaN, empty: undefined,
+  }), {
+    long: "9223372036854775807", decimal: "1.50", date: "2026-01-31", at: "2026-01-31T13:00:00.000Z", blob: "0x00ff",
+    set: [1], map: { inner: ["123456789012345678901234567890"] }, tuple: [1, "a"], nan: "NaN", empty: null,
+  });
+  assert.match(String(plainValue(Buffer.alloc(2000))), /… \(2000 bytes\)$/);
+  assert.equal(typeName({ code: 33, info: [{ code: 13 }, { code: 32, info: { code: 9 } }] }), "map<text, list<int>>");
+  assert.equal(typeName({ code: 0, info: "org.apache.cassandra.db.marshal.DurationType" }), "duration");
+});
+
+test("a query asks the driver for one page at the chosen consistency", async () => {
+  let seen: Record<string, unknown> = {};
+  const factory = (() => ({
+    async connect() {},
+    async shutdown() {},
+    async execute(query: string, _params: unknown[], options: Record<string, unknown>) {
+      if (query.includes("system_schema.columns")) {
+        return { rows: [{ column_name: "id", type: "int", kind: "partition_key", position: 0 }, { column_name: "v", type: "text", kind: "regular", position: -1 }] };
+      }
+      if (query.includes("WHERE v")) throw new Error("Cannot execute this query ... use ALLOW FILTERING");
+      seen = { query, ...options };
+      return { rows: [{ id: 1 }], columns: [{ name: "id", type: { code: 9 } }], pageState: "0a0b" };
+    },
+  })) as unknown as Factory;
+  const adapter = new CassandraDbAdapter(factory);
+  await adapter.connect(config);
+  const request: CassandraSelectRequest = { keyspace: "app", table: "events", consistency: "QUORUM", pageSize: 25, pagingState: "ff" };
+
+  const page = await adapter.cassandra.executeSelect(request);
+  assert.deepEqual({ ...page, ms: 0 }, { columns: [{ name: "id", type: "int" }], rows: [{ id: 1 }], rowCount: 1, pagingState: "0a0b", ms: 0 });
+  assert.deepEqual(seen, {
+    query: 'SELECT * FROM "app"."events"', prepare: true, autoPage: false, fetchSize: 25, pageState: "ff",
+    consistency: types.consistencies.quorum,
+  });
+  await assert.rejects(adapter.cassandra.executeSelect({ ...request, statement: "SELECT * FROM app.events WHERE v = 'x'" }),
+    /without filtering rows\. Restrict every partition key column \(id\)/);
+  await assert.rejects(adapter.cassandra.executeSelect({ ...request, statement: "SELECT * FROM app.events", partitionKey: { id: "1" } }), /not both/);
 });
