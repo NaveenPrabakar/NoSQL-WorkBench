@@ -278,6 +278,7 @@ export const IPC = {
   cassandraKeyspaces: "cassandra:keyspaces",
   cassandraTables: "cassandra:tables",
   cassandraDescribeTable: "cassandra:describe-table",
+  cassandraSelect: "cassandra:select",
   mongoFind: "mongo:find",
   mongoAggregate: "mongo:aggregate",
   mongoIndexes: "mongo:indexes",
@@ -343,6 +344,7 @@ export interface StudioApi {
   cassandraKeyspaces(): Promise<Result<string[]>>;
   cassandraTables(keyspace: string): Promise<Result<string[]>>;
   cassandraDescribeTable(keyspace: string, table: string): Promise<Result<import("./cassandra").CassandraTableSchema>>;
+  cassandraSelect(request: import("./cassandra").CassandraSelectRequest): Promise<Result<import("./cassandra").CassandraQueryPage>>;
   mongoFind(request: MongoFindRequest): Promise<Result<MongoFindPage>>;
   mongoAggregate(request: MongoAggregateRequest): Promise<Result<MongoAggregateResult>>;
   mongoIndexes(collection: string): Promise<Result<MongoIndex[]>>;

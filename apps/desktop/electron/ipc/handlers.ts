@@ -12,6 +12,7 @@ export function registerIpc() {
   ipcMain.handle(IPC.cassandraKeyspaces, () => studioService.cassandraKeyspaces());
   ipcMain.handle(IPC.cassandraTables, (_e, keyspace: string) => studioService.cassandraTables(keyspace));
   ipcMain.handle(IPC.cassandraDescribeTable, (_e, keyspace: string, table: string) => studioService.cassandraDescribeTable(keyspace, table));
+  ipcMain.handle(IPC.cassandraSelect, (_e, request) => studioService.cassandraSelect(request));
   ipcMain.handle(IPC.redisCatalog, () => studioService.redisCatalog());
   ipcMain.handle(IPC.redisEditSnapshot, (_e, key) => studioService.redisEditSnapshot(key));
   ipcMain.handle(IPC.redisInspectStream, (_e, request) => studioService.redisInspectStream(request));

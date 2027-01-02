@@ -5,7 +5,7 @@ separate Node process. Unit tests use fake DynamoDB adapters/clients and do not 
 - `e2e_schema.py` and `e2e_oplog.py` drive the app in Playwright against those mocks. GitHub Actions builds the web app,
   starts the mock and app servers, and runs both browser suites on every push and pull request.
 
-- `e2e_cassandra.py` browses the pinned Cassandra service through the web app. It needs the built web server on port 3997; see the CI workflow.
+- `e2e_cassandra.py` browses schema and rows of the pinned Cassandra service through the web app. It needs the built web server on port 3997; see the CI workflow.
 
 For MongoDB integration tests, start the pinned local service and run the suite from the repository root.
 

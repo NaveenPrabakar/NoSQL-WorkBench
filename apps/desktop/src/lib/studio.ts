@@ -99,6 +99,7 @@ const httpStudio: StudioApi = {
   cassandraKeyspaces: () => post("/api/cassandra/keyspaces"),
   cassandraTables: (keyspace) => post("/api/cassandra/tables", { keyspace }),
   cassandraDescribeTable: (keyspace, table) => post("/api/cassandra/describe-table", { keyspace, table }),
+  cassandraSelect: (request) => post("/api/cassandra/query", request),
   redisScan: (request) => post("/api/redis/scan", request),
   redisCatalog: () => post("/api/redis/catalog"),
   redisEditSnapshot: (key) => post("/api/redis/edit-snapshot", key),

@@ -31,7 +31,7 @@ test("Cassandra operations are returned only by a Cassandra adapter with the con
         { name: "payload", type: "text", kind: "regular" },
       ],
     }),
-    executeSelect: async () => ({ rows: [], pagingState: null, rowCount: 0, ms: 0 }),
+    executeSelect: async () => ({ columns: [], rows: [], pagingState: null, rowCount: 0, ms: 0 }),
   };
   const adapter = { engine: "cassandra", cassandra: operations } satisfies Pick<DatabaseAdapter, "engine" | "cassandra">;
   assert.equal(requireCassandraOperations(adapter), operations);

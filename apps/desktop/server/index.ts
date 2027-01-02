@@ -238,6 +238,7 @@ app.post("/api/mongo/catalog", route(async (req, res) => res.json(await studioSe
 app.post("/api/cassandra/keyspaces", route(async (_req, res) => res.json(await studioService.cassandraKeyspaces())));
 app.post("/api/cassandra/tables", route(async (req, res) => res.json(await studioService.cassandraTables(req.body?.keyspace))));
 app.post("/api/cassandra/describe-table", route(async (req, res) => res.json(await studioService.cassandraDescribeTable(req.body?.keyspace, req.body?.table))));
+app.post("/api/cassandra/query", route(async (req, res) => res.json(await studioService.cassandraSelect(req.body))));
 app.post("/api/redis/scan", route(async (req, res) => res.json(await studioService.redisScan(req.body))));
 app.post("/api/redis/catalog", route(async (_req, res) => res.json(await studioService.redisCatalog())));
 app.post("/api/redis/edit-snapshot", route(async (req, res) => res.json(await studioService.redisEditSnapshot(req.body))));

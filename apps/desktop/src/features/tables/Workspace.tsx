@@ -40,7 +40,7 @@ export function Workspace() {
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl border border-border bg-raised text-accent"><PanelsTopLeft size={24} /></div>
           <h1 className="text-lg font-semibold">Workspace</h1>
-          <p className="mt-1 text-muted">{connection?.engine === "redis" ? `Open a key in Redis database ${connection.redis?.database ?? 0} from Object Explorer.` : connection?.engine === "cassandra" ? "Open a table in Object Explorer to inspect its schema." : connection ? `Open a ${connection.engine === "mongodb" ? "collection" : "table"} in Object Explorer to inspect its data.` : "Connect to a database to browse objects and open a workspace."}</p>
+          <p className="mt-1 text-muted">{connection?.engine === "redis" ? `Open a key in Redis database ${connection.redis?.database ?? 0} from Object Explorer.` : connection?.engine === "cassandra" ? "Open a table in Object Explorer to inspect its schema and rows." : connection ? `Open a ${connection.engine === "mongodb" ? "collection" : "table"} in Object Explorer to inspect its data.` : "Connect to a database to browse objects and open a workspace."}</p>
           <div className="mt-4 flex justify-center">
             {!connection ? <button onClick={() => setShowConnect(true)} className="flex items-center gap-2 rounded bg-accent px-3 py-1.5 text-white dark:text-slate-950"><Plug size={15} />Connections</button> :
               connection.engine === "dynamodb" && <button onClick={() => newQuery()} className="flex items-center gap-2 rounded bg-accent px-3 py-1.5 text-white dark:text-slate-950"><SquareTerminal size={15} />New query</button>}

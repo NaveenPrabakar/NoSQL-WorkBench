@@ -48,6 +48,7 @@ const api: StudioApi = {
   cassandraKeyspaces: () => ipcRenderer.invoke(IPC.cassandraKeyspaces),
   cassandraTables: (keyspace) => ipcRenderer.invoke(IPC.cassandraTables, keyspace),
   cassandraDescribeTable: (keyspace, table) => ipcRenderer.invoke(IPC.cassandraDescribeTable, keyspace, table),
+  cassandraSelect: (request) => ipcRenderer.invoke(IPC.cassandraSelect, request),
   redisScan: (request) => ipcRenderer.invoke(IPC.redisScan, request),
   redisCatalog: () => ipcRenderer.invoke(IPC.redisCatalog),
   redisEditSnapshot: (key) => ipcRenderer.invoke(IPC.redisEditSnapshot, key),

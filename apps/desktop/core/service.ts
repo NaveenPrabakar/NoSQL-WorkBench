@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { redisByteSchema, redisChangeSchema, redisExpirationSchema } from "./redis-edit-schema";
+import { CASSANDRA_READ_CONSISTENCIES } from "@nosql-studio/shared-types";
 import type { ConnectionConfig, Item, CreateTableSpec, ExportRequest, JobStatus, ItemsRequest, TableChange, Result, StatementRequest, StudioApi, VectorSearchRequest, EmbeddingRequest } from "@nosql-studio/shared-types";
 import * as transfer from "./transfer";
 import { appendOp, clearOps, getOp, listOps, type NewOp } from "./oplog";
@@ -237,6 +238,15 @@ const OpenAIEmbeddingResponseSchema = z.object({
 });
 
 const CassandraNameSchema = z.string().min(1).max(255);
+const CassandraSelectSchema = z.object({
+  keyspace: CassandraNameSchema,
+  table: CassandraNameSchema,
+  consistency: z.enum(CASSANDRA_READ_CONSISTENCIES),
+  pageSize: z.number().int().min(1).max(500),
+  pagingState: z.string().regex(/^[0-9a-f]+$/i).max(100_000).optional(),
+  statement: z.string().min(1).max(10_000).optional(),
+  partitionKey: z.record(CassandraNameSchema, z.string().max(10_000)).optional(),
+});
 
 let readOnly = true;
 let allowSchema = false; // table management, backups, recovery: its own switch, never implied by read/write
@@ -609,6 +619,7 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
   cassandraTables: (keyspace) => wrap(async () => requireCassandraOperations(live()).listTables(CassandraNameSchema.parse(keyspace))),
   cassandraDescribeTable: (keyspace, table) => wrap(async () =>
     requireCassandraOperations(live()).describeTable(CassandraNameSchema.parse(keyspace), CassandraNameSchema.parse(table))),
+  cassandraSelect: (request) => wrap(async () => requireCassandraOperations(live()).executeSelect(CassandraSelectSchema.parse(request))),
   listTables: () => wrap(async () => live().listTables()),
 
   createTable: (raw) =>

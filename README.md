@@ -25,7 +25,7 @@ flowchart LR
 | DynamoDB | Tables, items, PartiQL, indexes, backups and recovery | [DynamoDB architecture and guide](./Architecture/DynamoDB/README.md) |
 | MongoDB | Databases, collections, documents, JSON filters, aggregation and indexes | [MongoDB architecture and guide](./Architecture/MongoDB/README.md) |
 | Redis | Key browsing, typed values, expiration, Streams inspection and keyspace import/export | [Redis architecture and guide](./Architecture/Redis/README.md) |
-| Apache Cassandra | Keyspace and table browsing with partition and clustering key metadata; rows and queries not available yet | [Cassandra architecture](./Architecture/Cassandra/README.md) |
+| Apache Cassandra | Keyspace and table browsing, paged row reads by partition key and single-table CQL SELECT; no writes yet | [Cassandra architecture](./Architecture/Cassandra/README.md) |
 
 ## Vision and roadmap
 
