@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useTableDetails } from "../../hooks/useTableDetails";
+import { useApp } from "../../stores/app";
 
 const ItemsPanel = lazy(() => import("../items/ItemsPanel").then(({ ItemsPanel }) => ({ default: ItemsPanel })));
 const IndexesPanel = lazy(() => import("../schema/IndexesPanel").then(({ IndexesPanel }) => ({ default: IndexesPanel })));
