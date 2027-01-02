@@ -2,16 +2,22 @@
 
 [NoSQL Studio home](../../README.md) · [Shared architecture](../README.md) · [GitHub project](https://github.com/users/NaveenPrabakar/projects/6) · [Epic](https://github.com/NaveenPrabakar/NoSQL-WorkBench/issues/75)
 
-Cassandra support is in development. The adapter connects to a cluster and discovers keyspaces, tables and ordered partition and clustering key metadata. Browsing these in the workbench, CQL queries and writes are not available yet.
+Cassandra support is in development. The workbench connects to a cluster, browses keyspaces and tables, and shows each table's columns with ordered partition and clustering keys. Row browsing, CQL queries and writes are not available yet.
 
 ## Workflow
 
 ```mermaid
 flowchart LR
-    UI[Workbench] -.-> Service[Studio service]
+    UI[Workbench] --> Service[Studio service]
     Service --> Adapter[Cassandra adapter]
     Adapter --> Cluster[(Cassandra cluster)]
 ```
+
+## Browsing
+
+- Object Explorer lists keyspaces and loads a keyspace's tables when it is opened. The profile's keyspace starts open.
+- System keyspaces are hidden until **Show system keyspaces** is checked.
+- Select a table to see its primary key, column types and clustering order. Use the refresh buttons after schema changes.
 
 ## Delivery phases
 

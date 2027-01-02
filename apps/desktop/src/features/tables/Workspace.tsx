@@ -2,18 +2,21 @@ import { lazy, Suspense } from "react";
 import { X, Table2, SquareTerminal, History, PanelsTopLeft, Plug, KeyRound } from "lucide-react";
 import { useApp, isQueryTab, LOG_TAB } from "../../stores/app";
 import { redisKeyLabel } from "../browser/redisBrowserState";
+import { cassandraTableLabel } from "../browser/cassandraBrowserState";
 
 const MongoCollectionTab = lazy(() => import("./MongoCollectionTab").then(({ MongoCollectionTab }) => ({ default: MongoCollectionTab })));
 const RedisKeyTab = lazy(() => import("./RedisKeyTab").then(({ RedisKeyTab }) => ({ default: RedisKeyTab })));
+const CassandraTableTab = lazy(() => import("./CassandraTableTab").then(({ CassandraTableTab }) => ({ default: CassandraTableTab })));
 const TableTab = lazy(() => import("./TableTab").then(({ TableTab }) => ({ default: TableTab })));
 const QueryTab = lazy(() => import("../query/QueryTab").then(({ QueryTab }) => ({ default: QueryTab })));
 const OperationLog = lazy(() => import("../oplog/OperationLog").then(({ OperationLog }) => ({ default: OperationLog })));
 
 export function Workspace() {
-  const { connection, openTabs, activeTab, setActiveTab, closeTab, queries, redisTabs, setShowConnect, newQuery } = useApp();
+  const { connection, openTabs, activeTab, setActiveTab, closeTab, queries, redisTabs, cassandraTabs, setShowConnect, newQuery } = useApp();
   const tabLabel = (t: string) => {
     if (t === LOG_TAB) return "Operation Log";
     if (redisTabs[t]) return redisKeyLabel(redisTabs[t]);
+    if (cassandraTabs[t]) return cassandraTableLabel(cassandraTabs[t]);
     if (t.startsWith("query:saved:")) {
       const query = queries.find((q) => `query:saved:${q.id}` === t);
       return query?.name ?? "Saved Query";
@@ -37,7 +40,7 @@ export function Workspace() {
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl border border-border bg-raised text-accent"><PanelsTopLeft size={24} /></div>
           <h1 className="text-lg font-semibold">Workspace</h1>
-          <p className="mt-1 text-muted">{connection?.engine === "redis" ? `Open a key in Redis database ${connection.redis?.database ?? 0} from Object Explorer.` : connection?.engine === "cassandra" ? "Connected to Cassandra. Keyspace and table browsing is not available yet." : connection ? `Open a ${connection.engine === "mongodb" ? "collection" : "table"} in Object Explorer to inspect its data.` : "Connect to a database to browse objects and open a workspace."}</p>
+          <p className="mt-1 text-muted">{connection?.engine === "redis" ? `Open a key in Redis database ${connection.redis?.database ?? 0} from Object Explorer.` : connection?.engine === "cassandra" ? "Open a table in Object Explorer to inspect its schema." : connection ? `Open a ${connection.engine === "mongodb" ? "collection" : "table"} in Object Explorer to inspect its data.` : "Connect to a database to browse objects and open a workspace."}</p>
           <div className="mt-4 flex justify-center">
             {!connection ? <button onClick={() => setShowConnect(true)} className="flex items-center gap-2 rounded bg-accent px-3 py-1.5 text-white dark:text-slate-950"><Plug size={15} />Connections</button> :
               connection.engine === "dynamodb" && <button onClick={() => newQuery()} className="flex items-center gap-2 rounded bg-accent px-3 py-1.5 text-white dark:text-slate-950"><SquareTerminal size={15} />New query</button>}
@@ -48,7 +51,7 @@ export function Workspace() {
       {openTabs.map((t) => (
         <div key={t} className={t === activeTab ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={<div className="grid flex-1 place-items-center text-muted">Loading…</div>}>
-            {t === LOG_TAB ? <OperationLog active={t === activeTab} /> : redisTabs[t] ? <RedisKeyTab item={redisTabs[t]} /> : isQueryTab(t) ? <QueryTab id={t} /> : connection?.engine === "mongodb" ? <MongoCollectionTab collection={t} /> : <TableTab table={t} />}
+            {t === LOG_TAB ? <OperationLog active={t === activeTab} /> : redisTabs[t] ? <RedisKeyTab item={redisTabs[t]} /> : cassandraTabs[t] ? <CassandraTableTab item={cassandraTabs[t]} /> : isQueryTab(t) ? <QueryTab id={t} /> : connection?.engine === "mongodb" ? <MongoCollectionTab collection={t} /> : <TableTab table={t} />}
           </Suspense>
         </div>
       ))}

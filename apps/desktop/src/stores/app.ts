@@ -2,6 +2,8 @@ import { create } from "zustand";
 import type { ConnectionConfig, ConnectionSummary, MongoCatalog, RedisKeyRef, SavedConnection, SavedQuery, SaveQueryInput } from "@nosql-studio/shared-types";
 import { studio } from "../lib/studio";
 import { redisTabId } from "../features/browser/redisBrowserState";
+import { cassandraTabId, type CassandraTableRef } from "../features/browser/cassandraBrowserState";
+import { queryClient } from "../lib/queryClient";
 
 type Theme = "dark" | "light";
 const loadTheme = (): Theme => {
@@ -22,6 +24,9 @@ interface AppState {
   redisTabs: Record<string, RedisKeyRef>;
   openRedisKey: (key: RedisKeyRef) => void;
   selectRedisDatabase: (database: number) => Promise<string | null>;
+  cassandraTabs: Record<string, CassandraTableRef>;
+  cassandraSession: number; // bumped per connection, so a reconnect never shows cached schema
+  openCassandraTable: (table: CassandraTableRef) => void;
   loadMongoCatalog: (database?: string) => Promise<string | null>;
   openTabs: string[];
   activeTab: string | null;
@@ -67,6 +72,12 @@ export const useApp = create<AppState>((set, get) => ({
   openRedisKey: (key) => set((s) => {
     const id = redisTabId(key);
     return { redisTabs: { ...s.redisTabs, [id]: key }, openTabs: s.openTabs.includes(id) ? s.openTabs : [...s.openTabs, id], activeTab: id };
+  }),
+  cassandraTabs: {},
+  cassandraSession: 0,
+  openCassandraTable: (table) => set((s) => {
+    const id = cassandraTabId(table);
+    return { cassandraTabs: { ...s.cassandraTabs, [id]: table }, openTabs: s.openTabs.includes(id) ? s.openTabs : [...s.openTabs, id], activeTab: id };
   }),
   selectRedisDatabase: async (database) => {
     const result = await studio.redisSelectDatabase(database);
@@ -140,7 +151,9 @@ export const useApp = create<AppState>((set, get) => ({
       const activeTab = s.activeTab === name ? (openTabs[Math.max(0, s.openTabs.indexOf(name) - 1)] ?? null) : s.activeTab;
       const redisTabs = { ...s.redisTabs };
       delete redisTabs[name];
-      return { openTabs, activeTab, redisTabs };
+      const cassandraTabs = { ...s.cassandraTabs };
+      delete cassandraTabs[name];
+      return { openTabs, activeTab, redisTabs, cassandraTabs };
     }),
   setActiveTab: (activeTab) => set({ activeTab }),
   setStats: (table, s) => set((st) => ({ stats: { ...st.stats, [table]: s } })),
@@ -189,11 +202,13 @@ export const useApp = create<AppState>((set, get) => ({
     const res = await studio.openConnection(config);
     if (!res.ok) return res.error;
     if (remember) await get().saveConn(config); // only remember connections that actually work
-    set({ mongoCatalog: null, redisTabs: {}, connection: res.data.summary, tables: res.data.tables, openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: false });
+    queryClient.removeQueries({ queryKey: ["cassandra"] });
+    set({ cassandraSession: get().cassandraSession + 1, cassandraTabs: {}, mongoCatalog: null, redisTabs: {}, connection: res.data.summary, tables: res.data.tables, openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: false });
     return null;
   },
   disconnect: async () => {
     await studio.closeConnection();
-    set({ mongoCatalog: null, redisTabs: {}, connection: null, tables: [], openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: true });
+    queryClient.removeQueries({ queryKey: ["cassandra"] });
+    set({ cassandraTabs: {}, mongoCatalog: null, redisTabs: {}, connection: null, tables: [], openTabs: [], activeTab: null, stats: {}, drafts: {}, queryParams: {}, queryCount: 0, showConnect: true });
   },
 }));
