@@ -6,15 +6,17 @@ import { appendOp, clearOps, getOp, listOps, type NewOp } from "./oplog";
 import { canStoreSecrets, deleteSaved, duplicateSaved, listSaved, saveConnection, withStoredSecrets } from "./connections";
 import { deleteQuery, listQueries, saveQuery } from "./queries";
 import type { SaveQueryInput } from "@nosql-studio/shared-types";
-import { createAdapter, registerAdapter, requireRedisKeyspace, type DatabaseAdapter } from "@nosql-studio/database-core";
+import { createAdapter, registerAdapter, requireCassandraOperations, requireEngineCapability, requireRedisKeyspace, type DatabaseAdapter } from "@nosql-studio/database-core";
 import { DynamoDbAdapter } from "@nosql-studio/dynamodb-adapter";
 import { MongoDbAdapter } from "@nosql-studio/mongodb-adapter";
 import { RedisDbAdapter, redisConnectionUrl } from "@nosql-studio/redis-adapter";
+import { CassandraDbAdapter } from "@nosql-studio/cassandra-adapter";
 import { fetchWithTimeout, getProviderTimeoutMs, ProviderTimeoutError } from "./provider-http";
 
 registerAdapter("dynamodb", () => new DynamoDbAdapter());
 registerAdapter("mongodb", () => new MongoDbAdapter());
 registerAdapter("redis", () => new RedisDbAdapter());
+registerAdapter("cassandra", () => new CassandraDbAdapter());
 
 const opt = z.string().optional();
 const SshTunnelSchema = z.object({
@@ -84,6 +86,7 @@ const ConnectionSchema = z.object({
     if (c.auth !== "none" && c.auth !== "usernamePassword") {
       ctx.addIssue({ code: "custom", path: ["auth"], message: "Choose no authentication or username/password for Cassandra." });
     }
+    if (c.ssh) ctx.addIssue({ code: "custom", path: ["ssh"], message: "SSH tunnels are not supported for Cassandra." });
     if (c.auth === "none" && c.cassandraCredentials) {
       ctx.addIssue({ code: "custom", path: ["cassandraCredentials"], message: "Cassandra credentials require username/password authentication." });
     }
@@ -233,6 +236,8 @@ const OpenAIEmbeddingResponseSchema = z.object({
   error: z.object({ message: z.string() }).optional(),
 });
 
+const CassandraNameSchema = z.string().min(1).max(255);
+
 let readOnly = true;
 let allowSchema = false; // table management, backups, recovery: its own switch, never implied by read/write
 let adapter: DatabaseAdapter | null = null; // the one active connection; credentials live only in this process
@@ -323,12 +328,13 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
       if (config.engine === "cassandra" && config.auth === "usernamePassword" && !config.cassandraCredentials) {
         throw new Error("Enter both a Cassandra username and password.");
       }
-      const who: Conn = { id: config.id, name: config.name, region: config.region, ...(config.redis ? { database: String(config.redis.database) } : {}) };
+      const database = config.redis ? String(config.redis.database) : config.cassandra?.keyspace;
+      const who: Conn = { id: config.id, name: config.name, region: config.region, ...(database ? { database } : {}) };
       let next: DatabaseAdapter | undefined;
       try {
         next = createAdapter(config.engine);
         await next.connect(config);
-        const tables = config.engine === "redis" ? [] : await next.listTables();
+        const tables = config.engine === "redis" || config.engine === "cassandra" ? [] : await next.listTables();
         await adapter?.disconnect();
         adapter = next;
         readOnly = config.environment === "production" && config.allowProductionWrites !== true ? true : config.readOnly ?? true;
@@ -599,6 +605,10 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     if (name !== undefined) keyCache.clear();
     return catalog;
   }),
+  cassandraKeyspaces: () => wrap(async () => requireCassandraOperations(live()).listKeyspaces()),
+  cassandraTables: (keyspace) => wrap(async () => requireCassandraOperations(live()).listTables(CassandraNameSchema.parse(keyspace))),
+  cassandraDescribeTable: (keyspace, table) => wrap(async () =>
+    requireCassandraOperations(live()).describeTable(CassandraNameSchema.parse(keyspace), CassandraNameSchema.parse(table))),
   listTables: () => wrap(async () => live().listTables()),
 
   createTable: (raw) =>
@@ -657,6 +667,7 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     wrap(async () => {
       const req = ExportSchema.parse(raw) as ExportRequest;
       const a = live();
+      requireEngineCapability(a.engine, "data-transfer");
       if (a.engine === "redis") {
         if (req.source.kind !== "redis" || !["json", "jsonl"].includes(req.format) || !req.maxRows || req.maxRows > 100_000)
           throw new Error("Redis exports require JSON or JSONL and a key limit between 1 and 100,000.");
@@ -676,12 +687,14 @@ export const studioService: Omit<StudioApi, "pickImportFile" | "saveExport"> = {
     wrap(async () => {
       const t = z.string().min(1).parse(table);
       const a = live();
+      requireEngineCapability(a.engine, "data-transfer");
       const keys = a.engine === "mongodb" || a.engine === "redis" ? [] : (await a.describeTable(t)).keys.map((k) => k.name);
       return transfer.previewImport(z.string().min(1).parse(uploadId), keys, t, a.engine === "mongodb", a.engine === "redis");
     }),
   startImport: (uploadId, table) =>
     wrap(async () => {
       const a = writable(); // imports write, so read-only connections are refused here too
+      requireEngineCapability(a.engine, "data-transfer");
       const t = z.string().min(1).parse(table);
       const keys = a.engine === "mongodb" || a.engine === "redis" ? [] : (await a.describeTable(t)).keys.map((k) => k.name);
       const conn = current;

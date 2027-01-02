@@ -275,6 +275,9 @@ export const IPC = {
   redisInspectStream: "redis:inspect-stream",
   redisStreamPending: "redis:stream-pending",
   redisSelectDatabase: "redis:select-database",
+  cassandraKeyspaces: "cassandra:keyspaces",
+  cassandraTables: "cassandra:tables",
+  cassandraDescribeTable: "cassandra:describe-table",
   mongoFind: "mongo:find",
   mongoAggregate: "mongo:aggregate",
   mongoIndexes: "mongo:indexes",
@@ -337,6 +340,9 @@ export interface StudioApi {
   redisChangeKey(change: import("./redis").RedisKeyChange): Promise<Result<null>>;
   redisReadValue(request: RedisValueRequest): Promise<Result<RedisValuePage | null>>;
   redisSelectDatabase(database: number): Promise<Result<number>>;
+  cassandraKeyspaces(): Promise<Result<string[]>>;
+  cassandraTables(keyspace: string): Promise<Result<string[]>>;
+  cassandraDescribeTable(keyspace: string, table: string): Promise<Result<import("./cassandra").CassandraTableSchema>>;
   mongoFind(request: MongoFindRequest): Promise<Result<MongoFindPage>>;
   mongoAggregate(request: MongoAggregateRequest): Promise<Result<MongoAggregateResult>>;
   mongoIndexes(collection: string): Promise<Result<MongoIndex[]>>;

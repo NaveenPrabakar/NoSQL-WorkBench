@@ -16,6 +16,7 @@
     "typecheck": "npm run typecheck -w @nosql-studio/desktop",
     "test": "node tests/run-unit-tests.mjs",
     "test:redis": "node tests/run-redis-integration.mjs",
+    "test:cassandra": "node tests/run-cassandra-integration.mjs",
     "test:mongodb": "node tests/run-mongodb-integration.mjs"
   }
 }

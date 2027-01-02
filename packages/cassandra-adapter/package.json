@@ -1,0 +1,11 @@
+{
+  "name": "@nosql-studio/cassandra-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "dependencies": {
+    "@nosql-studio/database-core": "*",
+    "@nosql-studio/shared-types": "*",
+    "cassandra-driver": "^4.10.0"
+  }
+}
