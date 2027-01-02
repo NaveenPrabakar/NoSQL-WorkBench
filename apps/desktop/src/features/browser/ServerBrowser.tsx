@@ -3,6 +3,7 @@ import { ChevronRight, ChevronDown, Server, Folder, Table2, KeyRound, ListTree, 
 import { useApp } from "../../stores/app";
 import { MongoBrowser } from "./MongoBrowser";
 import { RedisBrowser } from "./RedisBrowser";
+import { CassandraBrowser } from "./CassandraBrowser";
 import { useTableDetails } from "../../hooks/useTableDetails";
 
 const CreateTableDialog = lazy(() => import("../schema/CreateTableDialog").then(({ CreateTableDialog }) => ({ default: CreateTableDialog })));
@@ -49,7 +50,7 @@ function TableNode({ name, canEdit, onDelete }: { name: string; canEdit: boolean
 }
 
 export function ServerBrowser() {
-  const { connection, tables, queries, openSavedQuery, deleteQuery } = useApp();
+  const { connection, tables, queries, openSavedQuery, deleteQuery, cassandraSession } = useApp();
   const [open, setOpen] = useState({ conn: true, tables: true });
   const [savedOpen, setSavedOpen] = useState(true);
   const [folders, setFolders] = useState<Record<string, boolean>>({});
@@ -77,7 +78,7 @@ export function ServerBrowser() {
             </div>
             {open.conn && connection.engine === "mongodb" && <MongoBrowser filter={filter} />}
             {open.conn && connection.engine === "redis" && <RedisBrowser filter={filter} />}
-            {open.conn && connection.engine === "cassandra" && <Row depth={1} icon={null} label="Keyspace browsing is not available yet" />}
+            {open.conn && connection.engine === "cassandra" && <CassandraBrowser key={cassandraSession} filter={filter} />}
             {open.conn && connection.engine === "dynamodb" && (
               <>
                 <div onClick={() => setOpen({ ...open, tables: !open.tables })}>
@@ -115,7 +116,7 @@ export function ServerBrowser() {
           </>
         )}
       </div>
-      <div className="border-t border-border px-2 py-1 text-[11px] text-muted">{connection?.engine === "redis" ? "Redis connection active" : connection?.engine === "cassandra" ? "Cassandra connection active" : `Double-click a ${connection?.engine === "mongodb" ? "collection" : "table"} to open it`}</div>
+      <div className="border-t border-border px-2 py-1 text-[11px] text-muted">{connection?.engine === "redis" ? "Redis connection active" : connection?.engine === "cassandra" ? "Click a table to view its schema" : `Double-click a ${connection?.engine === "mongodb" ? "collection" : "table"} to open it`}</div>
       <Suspense fallback={null}>
         {creating && <CreateTableDialog onClose={() => setCreating(false)} />}
         {deleting && <DeleteTableDialog table={deleting} onClose={() => setDeleting(null)} />}

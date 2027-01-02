@@ -87,3 +87,17 @@ jobs:
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:8004/debug
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3993/healthz
           python tests/e2e_oplog.py
+
+      - name: Run Cassandra browser tests
+        env:
+          CASSANDRA_COMPOSE_PROJECT: nosql-studio-cassandra-e2e
+        run: |
+          mkdir -p "$RUNNER_TEMP/studio-cassandra"
+          server_pid=
+          trap 'kill $server_pid 2>/dev/null || true; docker compose -p "$CASSANDRA_COMPOSE_PROJECT" --profile cassandra down' EXIT
+          docker compose -p "$CASSANDRA_COMPOSE_PROJECT" --profile cassandra up -d --wait cassandra
+          DATA_DIR="$RUNNER_TEMP/studio-cassandra" HOST=127.0.0.1 PORT=3997 \
+            node apps/desktop/dist-server/server.cjs >"$RUNNER_TEMP/server-cassandra.log" 2>&1 &
+          server_pid=$!
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3997/healthz
+          python tests/e2e_cassandra.py
