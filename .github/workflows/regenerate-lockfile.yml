@@ -3,7 +3,7 @@ name: Regenerate npm lockfile
 on:
   push:
     branches:
-      - feat/mongodb-adapter-lifecycle
+      - feat/cassandra-adapter-lifecycle
     paths:
       - ".github/workflows/regenerate-lockfile.yml"
 
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: feat/mongodb-adapter-lifecycle
+          ref: feat/cassandra-adapter-lifecycle
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -33,4 +33,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package-lock.json
           git commit -m "chore: sync package lockfile"
-          git push origin HEAD:feat/mongodb-adapter-lifecycle
+          git push origin HEAD:feat/cassandra-adapter-lifecycle
