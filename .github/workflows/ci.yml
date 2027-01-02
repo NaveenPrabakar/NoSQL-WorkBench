@@ -36,6 +36,12 @@ jobs:
           docker compose -p nosql-studio-redis-test --profile redis up -d --wait redis
           npm run test:redis
 
+      - name: Run Cassandra integration tests
+        run: |
+          trap 'docker compose -p nosql-studio-cassandra-test --profile cassandra down' EXIT
+          docker compose -p nosql-studio-cassandra-test --profile cassandra up -d --wait cassandra
+          npm run test:cassandra
+
       - name: Run MongoDB integration tests
         run: |
           trap 'docker compose -f tests/mongodb.compose.yml down' EXIT

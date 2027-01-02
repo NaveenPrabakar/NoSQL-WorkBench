@@ -2,15 +2,15 @@
 
 [NoSQL Studio home](../../README.md) · [Shared architecture](../README.md) · [GitHub project](https://github.com/users/NaveenPrabakar/projects/6) · [Epic](https://github.com/NaveenPrabakar/NoSQL-WorkBench/issues/75)
 
-Cassandra support is in development. Shared contracts now define connection coordinates, keyspace and table discovery, ordered partition and clustering key metadata, and paged CQL `SELECT` requests. No Cassandra adapter or runtime connection is available yet.
+Cassandra support is in development. The adapter connects to a cluster and discovers keyspaces, tables and ordered partition and clustering key metadata. Browsing these in the workbench, CQL queries and writes are not available yet.
 
-## Proposed workflow
+## Workflow
 
 ```mermaid
 flowchart LR
     UI[Workbench] -.-> Service[Studio service]
-    Service -.-> Adapter[Planned Cassandra adapter]
-    Adapter -.-> Cluster[(Cassandra cluster)]
+    Service --> Adapter[Cassandra adapter]
+    Adapter --> Cluster[(Cassandra cluster)]
 ```
 
 ## Delivery phases
@@ -26,6 +26,13 @@ Cassandra organizes data around partition and clustering keys. Planned workflows
 
 The contracts intentionally keep Cassandra operations separate from DynamoDB tables and PartiQL. Adapter operations that are not declared as Cassandra capabilities must fail explicitly rather than being treated as equivalent SQL or document operations.
 
-Connection profiles support contact points, a local data center, an optional keyspace and TLS settings. Username/password credentials are encrypted by the configured secret store and are excluded from profile exports. Live connection tests require the Cassandra adapter lifecycle.
+Connection profiles support contact points, a local data center, an optional keyspace and TLS settings. Username/password credentials are encrypted by the configured secret store and are excluded from profile exports.
+
+## Connections
+
+- The local data center must match the cluster. A configured keyspace must exist, and names are case-sensitive.
+- TLS always verifies the server certificate, so certificates must match the node addresses the driver connects to, including discovered nodes.
+- SSH tunnels are not supported because the driver connects directly to each node.
+- The pinned test service is Apache Cassandra 5.0.9 without authentication or TLS.
 
 See the project board for individual acceptance criteria and delivery status.

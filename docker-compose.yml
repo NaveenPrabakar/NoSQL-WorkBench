@@ -39,5 +39,21 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+  cassandra:
+    image: cassandra:5.0.9
+    profiles: ["cassandra"]
+    environment:
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_DC: datacenter1
+      CASSANDRA_BROADCAST_RPC_ADDRESS: 127.0.0.1
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 100M
+    ports:
+      - "127.0.0.1:9043:9042"
+    healthcheck:
+      test: ["CMD", "cqlsh", "-e", "DESCRIBE KEYSPACES"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
 volumes:
   studio-data:

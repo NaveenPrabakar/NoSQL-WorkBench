@@ -2,6 +2,7 @@ import type { ConnectionConfig, CreateTableSpec, PointInTimeRecoveryInfo, TableB
 import { UnsupportedEngineOperationError } from "./capabilities";
 export * from "./capabilities";
 export { RedisDatabaseAdapter } from "./redis-adapter";
+export { CassandraDatabaseAdapter } from "./cassandra-adapter";
 
 /** Every database engine implements this. The UI only ever talks to this shape. */
 export interface DatabaseAdapter {
