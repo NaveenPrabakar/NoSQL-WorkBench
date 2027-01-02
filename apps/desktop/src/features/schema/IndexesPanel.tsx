@@ -4,15 +4,14 @@ import type { TableDetails } from "@nosql-studio/shared-types";
 import { studio } from "../../lib/studio";
 import { refreshTable } from "../../lib/queryClient";
 import { useApp } from "../../stores/app";
-import { btn } from "../../components/Modal";
 import { AddIndexDialog } from "./AddIndexDialog";
 import { ConfirmByTyping } from "./ConfirmByTyping";
 
 const badge = (status?: string) => (
   <span className={`rounded-sm px-1.5 py-0.5 text-[11px] ${!status || status === "ACTIVE" ? "bg-ok/15 text-ok" : "bg-accent/15 text-accent"}`}>{status ?? "ACTIVE"}</span>
 );
-const th = "border border-border px-2 py-1 text-left font-medium";
-const td = "border border-border px-2 py-1";
+const th = "border-b border-border bg-raised px-3.5 py-2 text-left text-[11px] font-semibold text-muted";
+const td = "border-b border-border px-3.5 py-2.5";
 
 export function IndexesPanel({ table, details }: { table: string; details: TableDetails }) {
   const allow = useApp((s) => s.connection?.allowSchemaChanges ?? false);
@@ -22,13 +21,14 @@ export function IndexesPanel({ table, details }: { table: string; details: Table
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-3">
-        <button onClick={() => setAdding(true)} disabled={!allow} title={allow ? "Add a global secondary index" : why} className={`${btn} flex items-center gap-1`}><Plus size={13} />Add index…</button>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="mr-auto font-semibold">Secondary indexes</h2>
         {!allow && <span className="text-[12px] text-muted">{why}</span>}
+        <button onClick={() => setAdding(true)} disabled={!allow} title={allow ? "Add a global secondary index" : why} className="btn-primary"><Plus size={13} />Add index…</button>
       </div>
       {details.indexes.length === 0 ? <div className="text-muted">No secondary indexes.</div> : (
-        <table className="w-full border-collapse">
-          <thead><tr className="bg-raised"><th className={th}>Name</th><th className={th}>Type</th><th className={th}>Keys</th><th className={th}>Projection</th><th className={th}>Status</th><th className={`${th} w-10`} /></tr></thead>
+        <div className="card overflow-x-auto"><table className="w-full border-collapse text-[12px]">
+          <thead><tr><th className={th}>Name</th><th className={th}>Type</th><th className={th}>Keys</th><th className={th}>Projection</th><th className={th}>Status</th><th className={`${th} w-10`} /></tr></thead>
           <tbody>{details.indexes.map((i) => (
             <tr key={i.name}>
               <td className={td}>{i.name}</td><td className={td}>{i.kind}</td>
@@ -38,7 +38,7 @@ export function IndexesPanel({ table, details }: { table: string; details: Table
               <td className={`${td} text-center`}>{i.kind === "GSI" && allow && (
                 <button aria-label={`Delete index ${i.name}`} title="Delete this index" onClick={() => setDropping(i.name)} className="rounded-sm p-1 text-muted hover:bg-border hover:text-danger"><Trash2 size={13} /></button>)}</td>
             </tr>))}</tbody>
-        </table>
+        </table></div>
       )}
       <div className="text-[12px] text-muted">Local secondary indexes are fixed when a table is created. They can't be added or removed afterwards.</div>
 

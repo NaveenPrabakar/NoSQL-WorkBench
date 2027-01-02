@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Play, Plus, Pencil, Trash2, ChevronsDown, Table, Braces, Download, Upload, ListTree, FileText } from "lucide-react";
+import { Play, Plus, Pencil, Trash2, ChevronsDown, Table, Braces, Download, Upload, ListTree, FileText, Eye, X } from "lucide-react";
 import type { EmbeddingModel, ExportSource, Item, ItemsRequest } from "@nosql-studio/shared-types";
 import { studio } from "../../lib/studio";
 import { useApp } from "../../stores/app";
@@ -21,9 +21,6 @@ const parseObject = (text: string, label: string): Record<string, unknown> | und
   throw new Error(`${label} must be a JSON object, e.g. {":id": "abc"}`);
 };
 
-const IconBtn = ({ icon: Icon, label, onClick, disabled }: { icon: typeof Play; label: string; onClick: () => void; disabled?: boolean }) => (
-  <button onClick={onClick} disabled={disabled} className="flex items-center gap-1 rounded-sm border border-border bg-raised px-2 py-1 hover:bg-border/60"><Icon size={13} />{label}</button>
-);
 
 export function ItemsPanel({ table }: { table: string }) {
   const { data: details } = useTableDetails(table);
@@ -155,94 +152,120 @@ export function ItemsPanel({ table }: { table: string }) {
 
   const sel = selected !== null ? items[selected] : null;
   const input = "w-full font-mono text-[12px]";
+  const views = [["table", Table, "Table"], ["json", Braces, "JSON"], ["tree", ListTree, "Tree"], ["documents", FileText, "Docs"]] as const;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-1.5 border-b border-border bg-bg/40 p-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <IconBtn icon={Play} label="Run" onClick={() => run(false, true)} disabled={busy} />
-          <IconBtn icon={Plus} label="Add" onClick={() => setEditor({ item: newTemplate(), isNew: true })} disabled={readOnly} />
-          <IconBtn icon={Pencil} label={readOnly ? "View" : "Edit"} onClick={() => sel && setEditor({ item: sel, isNew: false })} disabled={!sel} />
-          <IconBtn icon={Trash2} label="Delete" onClick={remove} disabled={readOnly || !sel} />
-          <IconBtn icon={Download} label="Export" onClick={openExport} disabled={mode === "vector"} />
-          <IconBtn icon={Upload} label="Import" onClick={() => setImporting(true)} disabled={readOnly} />
-          <span className="mx-1 h-5 w-px bg-border" />
-          <select value={mode} onChange={(e) => setMode(e.target.value as "scan" | "query" | "vector")}><option value="scan">Scan</option><option value="query">Query</option><option value="vector">Vector search</option></select>
-          {mode === "vector" ? (
-            <select className="min-w-[220px]" value={vectorIndexName} onChange={(e) => setVectorIndexName(e.target.value)}>
-              <option value="" disabled>{details?.vectorIndexes.length ? "Select vector index" : "No vector indexes found"}</option>
-              {details?.vectorIndexes.map((index) => (
-                <option key={index.name} value={index.name} disabled={!!index.status && index.status !== "ACTIVE"}>
-                  {index.name} · {index.dimensions} dims · {index.distanceFunction}{index.status && index.status !== "ACTIVE" ? ` (${index.status})` : ""}
-                </option>
+    <div className="flex min-h-0 flex-1 gap-3.5 px-5 pb-4">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        <div className="card max-h-[55%] shrink-0 space-y-2.5 overflow-auto p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="segmented">
+              {([["scan", "Scan"], ["query", "Query"], ["vector", "Vector search"]] as const).map(([v, label]) => (
+                <button key={v} aria-pressed={mode === v} onClick={() => setMode(v)} className={`segment ${mode === v ? "segment-on" : ""}`}>{label}</button>
               ))}
-            </select>
-          ) : (details?.indexes.length ?? 0) > 0 && (
-            <select value={indexName} onChange={(e) => setIndexName(e.target.value)}>
-              <option value="">Table (primary key)</option>
-              {details!.indexes.map((i) => <option key={i.name} value={i.name}>{i.kind}: {i.name}</option>)}
-            </select>
+            </div>
+            {mode === "vector" ? (
+              <select className="min-w-[220px]" value={vectorIndexName} onChange={(e) => setVectorIndexName(e.target.value)}>
+                <option value="" disabled>{details?.vectorIndexes.length ? "Select vector index" : "No vector indexes found"}</option>
+                {details?.vectorIndexes.map((index) => (
+                  <option key={index.name} value={index.name} disabled={!!index.status && index.status !== "ACTIVE"}>
+                    {index.name} · {index.dimensions} dims · {index.distanceFunction}{index.status && index.status !== "ACTIVE" ? ` (${index.status})` : ""}
+                  </option>
+                ))}
+              </select>
+            ) : (details?.indexes.length ?? 0) > 0 && (
+              <select value={indexName} onChange={(e) => setIndexName(e.target.value)}>
+                <option value="">Table (primary key)</option>
+                {details!.indexes.map((i) => <option key={i.name} value={i.name}>{i.kind}: {i.name}</option>)}
+              </select>
+            )}
+            {mode === "query" && <label className="flex items-center gap-1.5 text-muted"><input type="checkbox" checked={forward} onChange={(e) => setForward(e.target.checked)} />Ascending</label>}
+            {mode !== "vector" && <label className="flex items-center gap-1.5 text-muted">Page size
+              <select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>{[25, 50, 100, 500].map((n) => <option key={n}>{n}</option>)}</select>
+            </label>}
+            <button onClick={() => run(false, true)} disabled={busy} className="btn-primary ml-auto"><Play size={13} />Run</button>
+          </div>
+          {mode === "vector" ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select value={vectorInputMode} onChange={(e) => setVectorInputMode(e.target.value as "text" | "vector")}>
+                  <option value="text">Search from text</option><option value="vector">Paste embedding</option>
+                </select>
+                {vectorInputMode === "text" && (
+                  <>
+                    <select value={embeddingModel} onChange={(e) => setEmbeddingModel(e.target.value as EmbeddingModel)} aria-label="Embedding model">
+                      <option value="text-embedding-3-small" disabled={selectedVectorIndex !== undefined && selectedVectorIndex.dimensions > 1536}>text-embedding-3-small</option>
+                      <option value="text-embedding-3-large" disabled={selectedVectorIndex !== undefined && selectedVectorIndex.dimensions > 3072}>text-embedding-3-large</option>
+                      <option value="text-embedding-ada-002" disabled={selectedVectorIndex !== undefined && selectedVectorIndex.dimensions !== 1536}>text-embedding-ada-002</option>
+                    </select>
+                    <span className="text-[11px] text-muted">Text is sent to OpenAI using OPENAI_API_KEY; choose the same model used to build the index.</span>
+                  </>
+                )}
+              </div>
+              <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-2">
+                <label className="min-w-0 text-[11px] text-muted">{vectorInputMode === "text" ? "Text to embed" : "Embedding JSON (dimension must match the vector index)"}
+                  <textarea className={`${input} mt-0.5 min-h-20 resize-y`} placeholder={vectorInputMode === "text" ? "Describe what you want to find…" : "[0.12, 0.85, 0.44, ...]"} value={vectorInputMode === "text" ? embeddingText : vectorText} onChange={(e) => vectorInputMode === "text" ? setEmbeddingText(e.target.value) : setVectorText(e.target.value)} />
+                </label>
+                <label className="text-[11px] text-muted">Top K (1-100)
+                  <input type="number" min={1} max={100} step={1} className={`${input} mt-0.5`} value={topK} onChange={(e) => setTopK(Number(e.target.value))} />
+                </label>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              {mode === "query" && <input className={`${input} col-span-3`} placeholder="Key condition, e.g. userId = :id AND begins_with(createdAt, :day)" value={keyCond} onChange={(e) => setKeyCond(e.target.value)} />}
+              <input className={input} placeholder="Filter expression, e.g. #n = :name" value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <input className={input} placeholder='Attribute values, e.g. {":id": "abc"}' value={valuesText} onChange={(e) => setValuesText(e.target.value)} />
+              <input className={input} placeholder='Attribute names (optional), e.g. {"#n": "name"}' value={namesText} onChange={(e) => setNamesText(e.target.value)} />
+            </div>
           )}
-          {mode === "query" && <label className="flex items-center gap-1 text-muted"><input type="checkbox" checked={forward} onChange={(e) => setForward(e.target.checked)} className="accent-[rgb(var(--accent))]" />Ascending</label>}
-          {mode !== "vector" && <label className="flex items-center gap-1 text-muted">Page size
-            <select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>{[25, 50, 100, 500].map((n) => <option key={n}>{n}</option>)}</select>
-          </label>}
-          {mode !== "vector" && <div className="ml-auto flex overflow-hidden rounded-sm border border-border">
-            {([["table", Table], ["json", Braces], ["tree", ListTree], ["documents", FileText]] as const).map(([v, Icon]) => (
-              <button key={v} title={`${v[0].toUpperCase()}${v.slice(1)} view`} aria-label={`${v} result view`} onClick={() => setView(v)} className={`px-2 py-1 ${view === v ? "bg-accent text-white" : "bg-raised hover:bg-border/60"}`}><Icon size={13} /></button>
+          {mode === "scan" && (
+            <div className="rounded-md bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn">
+              A Scan reads evaluated items; filters do not reduce read capacity. Table size: {details?.sizeBytes == null ? "unknown" : `${(details.sizeBytes / 1024 / 1024).toFixed(1)} MB`}
+              {readEstimate != null && <> · rough baseline {readEstimate.toLocaleString()} RCU at eventual consistency</>}
+              {" "}· size and item count can be about 6 hours old; actual reads can be higher due to per-item rounding.
+            </div>
+          )}
+          {error && <div className="rounded-md bg-danger/15 px-2.5 py-1.5 text-danger">{error}</div>}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => setEditor({ item: newTemplate(), isNew: true })} disabled={readOnly} className="btn-primary"><Plus size={13} />Add</button>
+          <button onClick={() => setImporting(true)} disabled={readOnly} className="btn"><Upload size={13} />Import</button>
+          <button onClick={openExport} disabled={mode === "vector"} className="btn"><Download size={13} />Export</button>
+          {mode !== "vector" && <div className="segmented ml-auto">
+            {views.map(([v, Icon, label]) => (
+              <button key={v} title={`${label} view`} aria-label={`${v} result view`} aria-pressed={view === v} onClick={() => setView(v)} className={`segment ${view === v ? "segment-on" : ""}`}><Icon size={12} />{label}</button>
             ))}
           </div>}
         </div>
-        {mode === "scan" && (
-          <div className="rounded-sm bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-500">
-            A Scan reads evaluated items; filters do not reduce read capacity. Table size: {details?.sizeBytes == null ? "unknown" : `${(details.sizeBytes / 1024 / 1024).toFixed(1)} MB`}
-            {readEstimate != null && <> · rough baseline {readEstimate.toLocaleString()} RCU at eventual consistency</>}
-            {" "}· size and item count can be about 6 hours old; actual reads can be higher due to per-item rounding.
+
+        <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-auto">
+            <ResultViewer view={view} items={items} keyNames={keyNames} scores={mode === "vector" ? scores : undefined} selected={selected} onSelect={setSelected} onOpen={(i) => setEditor({ item: items[i], isNew: false })} />
           </div>
-        )}
-        {mode === "vector" ? (
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <select value={vectorInputMode} onChange={(e) => setVectorInputMode(e.target.value as "text" | "vector")}>
-                <option value="text">Search from text</option><option value="vector">Paste embedding</option>
-              </select>
-              {vectorInputMode === "text" && (
-                <>
-                  <select value={embeddingModel} onChange={(e) => setEmbeddingModel(e.target.value as EmbeddingModel)} aria-label="Embedding model">
-                    <option value="text-embedding-3-small" disabled={selectedVectorIndex !== undefined && selectedVectorIndex.dimensions > 1536}>text-embedding-3-small</option>
-                    <option value="text-embedding-3-large" disabled={selectedVectorIndex !== undefined && selectedVectorIndex.dimensions > 3072}>text-embedding-3-large</option>
-                    <option value="text-embedding-ada-002" disabled={selectedVectorIndex !== undefined && selectedVectorIndex.dimensions !== 1536}>text-embedding-ada-002</option>
-                  </select>
-                  <span className="text-[11px] text-muted">Text is sent to OpenAI using OPENAI_API_KEY; choose the same model used to build the index.</span>
-                </>
-              )}
-            </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-1.5">
-              <label className="min-w-0 text-[11px] text-muted">{vectorInputMode === "text" ? "Text to embed" : "Embedding JSON (dimension must match the vector index)"}
-                <textarea className={`${input} mt-0.5 min-h-20 resize-y`} placeholder={vectorInputMode === "text" ? "Describe what you want to find…" : "[0.12, 0.85, 0.44, ...]"} value={vectorInputMode === "text" ? embeddingText : vectorText} onChange={(e) => vectorInputMode === "text" ? setEmbeddingText(e.target.value) : setVectorText(e.target.value)} />
-              </label>
-              <label className="text-[11px] text-muted">Top K (1-100)
-                <input type="number" min={1} max={100} step={1} className={`${input} mt-0.5`} value={topK} onChange={(e) => setTopK(Number(e.target.value))} />
-              </label>
-            </div>
+          <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-1.5 text-[11px]">
+            <span className="text-muted">{mode === "vector" ? vectorInfo ?? `${items.length.toLocaleString()} nearest results` : `${items.length.toLocaleString()} item${items.length === 1 ? "" : "s"} loaded${lastKey ? " · more available" : ""}`}</span>
+            {mode !== "vector" && <button onClick={() => run(true)} disabled={!lastKey || busy} className="btn-ghost"><ChevronsDown size={13} />Load more</button>}
           </div>
-        ) : <div className="grid grid-cols-2 gap-1.5">
-          {mode === "query" && <input className={`${input} col-span-2`} placeholder="Key condition, e.g. userId = :id AND begins_with(createdAt, :day)" value={keyCond} onChange={(e) => setKeyCond(e.target.value)} />}
-          <input className={input} placeholder="Filter expression, e.g. #n = :name" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <input className={input} placeholder='Attribute values, e.g. {":id": "abc"}' value={valuesText} onChange={(e) => setValuesText(e.target.value)} />
-          <input className={`${input} col-span-2`} placeholder='Attribute names (optional), e.g. {"#n": "name"}' value={namesText} onChange={(e) => setNamesText(e.target.value)} />
-        </div>}
-        {error && <div className="rounded-sm bg-danger/15 px-2 py-1 text-danger">{error}</div>}
+        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto bg-panel">
-        <ResultViewer view={view} items={items} keyNames={keyNames} scores={mode === "vector" ? scores : undefined} selected={selected} onSelect={setSelected} onOpen={(i) => setEditor({ item: items[i], isNew: false })} />
-      </div>
-
-      <div className="flex items-center justify-between border-t border-border bg-raised px-2 py-1">
-        <span className="text-muted">{mode === "vector" ? vectorInfo ?? `${items.length.toLocaleString()} nearest results` : `${items.length.toLocaleString()} item${items.length === 1 ? "" : "s"} loaded${lastKey ? " · more available" : ""}`}</span>
-        {mode !== "vector" && <button onClick={() => run(true)} disabled={!lastKey || busy} className="flex items-center gap-1 rounded-sm border border-border bg-panel px-2 py-0.5 hover:bg-border/60"><ChevronsDown size={13} />Load more</button>}
-      </div>
+      {sel && (
+        <div role="region" aria-label="Selected item" className="card flex w-72 shrink-0 flex-col gap-2.5 p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="section-label">Selected item</span>
+            <button aria-label="Close selected item" onClick={() => setSelected(null)} className="icon-btn"><X size={13} /></button>
+          </div>
+          <div className="break-all text-[14px] font-semibold">{keyNames.map((k) => `${k} = ${String(sel[k])}`).join(", ")}</div>
+          <div className="flex gap-2">
+            <button onClick={() => setEditor({ item: sel, isNew: false })} className="btn">{readOnly ? <Eye size={13} /> : <Pencil size={13} />}{readOnly ? "View" : "Edit"}</button>
+            <button onClick={remove} disabled={readOnly} className="btn-danger"><Trash2 size={13} />Delete</button>
+          </div>
+          {/* A div, not <pre>: the raw view below the grid already owns that element. */}
+          <div className="min-h-0 flex-1 overflow-auto whitespace-pre rounded-lg bg-bg p-3 font-mono text-[12px]">{JSON.stringify(sel, null, 2)}</div>
+        </div>
+      )}
 
       <Suspense fallback={null}>
         {exportSrc && <ExportDialog source={exportSrc} name={table} onClose={() => setExportSrc(null)} />}

@@ -136,7 +136,7 @@ function MongoDocuments({ collection }: { collection: string }) {
           <input type="number" min={1} max={10000} required value={limit} onChange={(e) => setLimit(Number(e.target.value))}
             className="w-24 rounded border border-border bg-bg px-2 py-1 text-fg" />
         </label>
-        <button disabled={busy} className="flex items-center gap-1 rounded bg-accent px-3 py-1 text-white"><Play size={13} /> Run</button>
+        <button disabled={busy} className="flex items-center gap-1 rounded bg-accent px-3 py-1 text-on-accent"><Play size={13} /> Run</button>
         <button type="button" disabled={busy} onClick={() => void run()} title="Refresh results" className="p-1"><RefreshCw size={14} /></button>
       </div>
       <p className="text-[11px] text-muted">Use JSON documents such as {"{\"status\": \"active\"}"}. Sort directions are 1 or -1. Results use a live cursor, so concurrent changes may affect pages.</p>

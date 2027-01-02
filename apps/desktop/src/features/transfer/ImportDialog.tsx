@@ -85,7 +85,7 @@ export function ImportDialog({ table, onClose, onDone }: { table: string; onClos
         </div>
         <div className="flex justify-end gap-2 border-t border-border p-2">
           {running && <button onClick={cancel} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Cancel import</button>}
-          {!running && !job && <button onClick={start} disabled={!preview || valid === 0} className="rounded-sm bg-accent px-4 py-1.5 text-white">Import {valid ? valid.toLocaleString() + (preview?.truncated ? "+" : "") : ""} items</button>}
+          {!running && !job && <button onClick={start} disabled={!preview || valid === 0} className="rounded-sm bg-accent px-4 py-1.5 text-on-accent">Import {valid ? valid.toLocaleString() + (preview?.truncated ? "+" : "") : ""} items</button>}
           {!running && <button onClick={onClose} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Close</button>}
         </div>
       </div>

@@ -28,7 +28,7 @@ with sync_playwright() as p:
 
     page.goto("http://127.0.0.1:3997")
     page.wait_for_selector("text=Remember this connection")
-    page.get_by_label("Database engine").select_option("cassandra")
+    page.get_by_role("radio", name="Cassandra").click()
     page.get_by_label("Port", exact=True).fill("9043")
     page.get_by_label("Keyspace (optional)").fill("shop_e2e")
     page.get_by_role("button", name="Connect", exact=True).click()

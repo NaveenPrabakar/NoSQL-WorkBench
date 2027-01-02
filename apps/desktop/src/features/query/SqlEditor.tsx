@@ -17,10 +17,10 @@ export function SqlEditor({ value, onChange, onRun }: Props) {
       monaco.editor.defineTheme(dark ? "studio-dark" : "studio-light", {
         base: dark ? "vs-dark" : "vs", inherit: true, rules: [],
         colors: {
-          "editor.background": dark ? "#192631" : "#ffffff",
-          "editor.foreground": dark ? "#dee8ee" : "#202e3b",
-          "editorLineNumber.foreground": dark ? "#728a9b" : "#8497a5",
-          "editorLineNumber.activeForeground": dark ? "#43c7c0" : "#006f7b",
+          "editor.background": dark ? "#141c25" : "#ffffff",
+          "editor.foreground": dark ? "#e6edf3" : "#16202b",
+          "editorLineNumber.foreground": dark ? "#8b9bac" : "#5b6979",
+          "editorLineNumber.activeForeground": dark ? "#2dd4bf" : "#0f766e",
           "editor.lineHighlightBackground": dark ? "#22313e" : "#f3f7f9",
           "editor.selectionBackground": dark ? "#245b65" : "#c5e7eb",
         },

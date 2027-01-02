@@ -34,7 +34,7 @@ with sync_playwright() as p:
 
     # --- restore a deleted item
     pg.locator("tr:has-text('Deleted item userId=u1')").click()
-    say(f"details show the copy taken before delete: {'alice' in pg.locator('pre').inner_text()}")
+    say(f"details show the copy taken before delete: {'alice' in pg.get_by_test_id('log-details').inner_text()}")
     pg.get_by_role("button", name="Restore previous version").click(); pg.wait_for_selector("text=The restore itself is now in the log", timeout=5000)
     pg.wait_for_selector("span:text-is('Restored')", timeout=6000); say(f"restore deleted item -> mock: {mock()}")
     # --- undo a created item
@@ -42,15 +42,16 @@ with sync_playwright() as p:
     say(f"undo creation of u3 -> mock: {mock()}")
     # --- revert an edit
     pg.locator("tr:has-text('Replaced item userId=u2')").click()
-    say(f"edit entry shows before 'bob' and after 'robert': {'bob' in pg.locator('pre').inner_text() and 'robert' in pg.locator('pre').inner_text()}")
+    say(f"edit entry shows before 'bob' and after 'robert': {'bob' in pg.get_by_test_id('log-details').inner_text() and 'robert' in pg.get_by_test_id('log-details').inner_text()}")
     pg.get_by_role("button", name="Restore previous version").click(); pg.wait_for_selector("text=The restore itself is now in the log")
     say(f"revert edit of u2 -> mock: {mock()}")
 
     # --- filters/search
-    log_filter = pg.get_by_label("Filter", exact=True)
-    log_filter.select_option("failed"); pg.wait_for_selector("text=Nothing matches that filter."); say("Failures filter: nothing failed")
-    log_filter.select_option("data"); pg.wait_for_timeout(300); say(f"Data changes filter: {len(rows())} rows, none are connections: {not any('Connect' in r for r in rows())}")
-    log_filter.select_option("all"); pg.get_by_label("Search the log").fill("u3"); pg.wait_for_timeout(300); say(f"search 'u3': {len(rows())} rows")
+    log_filter = pg.get_by_role("group", name="Filter")
+    pick = lambda name: log_filter.get_by_role("button", name=name, exact=True).click()
+    pick("Failures"); pg.wait_for_selector("text=Nothing matches that filter."); say("Failures filter: nothing failed")
+    pick("Data changes"); pg.wait_for_timeout(300); say(f"Data changes filter: {len(rows())} rows, none are connections: {not any('Connect' in r for r in rows())}")
+    pick("All"); pg.get_by_label("Search the log").fill("u3"); pg.wait_for_timeout(300); say(f"search 'u3': {len(rows())} rows")
     pg.get_by_label("Search the log").fill("")
 
     # --- read-only: restore is disabled with a reason

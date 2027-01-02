@@ -29,7 +29,7 @@ export function MongoDocumentEditor({ initial, isNew, readOnly, onSave, onClose 
       {error && <div role="alert" className="px-3 py-1 text-danger">{error}</div>}
       <div className="flex justify-end gap-2 border-t border-border p-2">
         <button disabled={busy} onClick={onClose} className="rounded border border-border px-3 py-1">{readOnly ? "Close" : "Cancel"}</button>
-        {!readOnly && <button disabled={busy} onClick={() => void save()} className="rounded bg-accent px-3 py-1 text-white">{busy ? "Saving…" : "Save"}</button>}
+        {!readOnly && <button disabled={busy} onClick={() => void save()} className="rounded bg-accent px-3 py-1 text-on-accent">{busy ? "Saving…" : "Save"}</button>}
       </div>
     </div>
   </div>;

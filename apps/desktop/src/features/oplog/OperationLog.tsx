@@ -3,7 +3,6 @@ import { RotateCcw, Trash2, Search } from "lucide-react";
 import type { OpEntry, OpKind, OpList } from "@nosql-studio/shared-types";
 import { studio } from "../../lib/studio";
 import { useApp } from "../../stores/app";
-import { btn } from "../../components/Modal";
 
 const LABEL: Record<OpKind, string> = {
   "connection.open": "Connect", "connection.close": "Disconnect", "log.clear": "Log cleared",
@@ -17,8 +16,8 @@ const DATA_KINDS: OpKind[] = ["item.put", "item.delete", "item.restore", "statem
 const inGroup = (e: OpEntry, g: Group) =>
   g === "all" ? true : g === "failed" ? !e.ok : g === "data" ? DATA_KINDS.includes(e.kind) : g === "schema" ? e.kind.startsWith("schema.") : g === "import" ? e.kind === "import" : e.kind.startsWith("connection.") || e.kind === "log.clear";
 
-const th = "sticky top-0 border border-border bg-raised px-2 py-1 text-left font-medium";
-const td = "max-w-[420px] truncate whitespace-nowrap border border-border px-2 py-0.5";
+const th = "sticky top-0 border-b border-border bg-raised px-3 py-2 text-left text-[11px] font-semibold text-muted";
+const td = "max-w-[280px] truncate whitespace-nowrap border-b border-border px-3 py-2";
 const fmtTime = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" });
 
 export function OperationLog({ active }: { active: boolean }) {
@@ -73,51 +72,78 @@ export function OperationLog({ active }: { active: boolean }) {
     setSelId(null); load();
   }
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col bg-panel">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-bg/40 p-2">
-        <select aria-label="Filter" value={group} onChange={(e) => setGroup(e.target.value as Group)}>{GROUPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <div className="relative"><Search size={13} className="absolute left-2 top-1.5 text-muted" /><input aria-label="Search the log" className="pl-7" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <span className="text-muted">{rows.length.toLocaleString()} shown{data ? ` of ${data.total.toLocaleString()}` : ""}</span>
-        <button onClick={clear} className={`${btn} ml-auto flex items-center gap-1 !py-1`}><Trash2 size={13} />Clear log…</button>
-      </div>
-      {data?.logError && <div className="bg-danger/15 px-3 py-1.5 text-danger">The log could not be written ({data.logError}). Changes are still going through, but they are not being recorded.</div>}
-      {error && <div className="bg-danger/15 px-3 py-1.5 text-danger">{error}</div>}
+  const { before, after, ...rest } = sel?.details ?? {};
+  const block = (label: string, value: unknown, tone: string) => value == null ? null : (
+    <div>
+      <div className="section-label mb-1">{label}</div>
+      <pre className={`overflow-auto rounded-lg p-2.5 font-mono text-[12px] ${tone}`}>{JSON.stringify(value, null, 2)}</pre>
+    </div>
+  );
 
-      <div className="min-h-0 flex-1 overflow-auto">
-        {rows.length === 0 ? <div className="grid h-full place-items-center p-6 text-muted">{data?.total ? "Nothing matches that filter." : "Nothing recorded yet. Changes you make to data or schema will show up here."}</div> : (
-          <table className="w-full border-collapse">
-            <thead><tr><th className={th}>Time</th><th className={th}>Connection</th><th className={th}>Action</th><th className={th}>Table</th><th className={th}>What happened</th><th className={th}>Result</th></tr></thead>
-            <tbody>{rows.map((e) => (
-              <tr key={e.id} onClick={() => { setSelId(e.id); setNotice(null); }} className={`cursor-default ${e.id === selId ? "bg-accent/25" : "hover:bg-border/30"}`}>
-                <td className={td}>{fmtTime(e.at)}</td><td className={td}>{e.connection.name}</td><td className={td}>{LABEL[e.kind]}</td><td className={td}>{e.table ?? ""}</td>
-                <td className={td} title={e.summary}>{e.summary}</td>
-                <td className={td}><span className={`rounded-sm px-1.5 py-0.5 text-[11px] ${e.ok ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger"}`}>{e.ok ? "OK" : "FAILED"}</span></td>
-              </tr>))}</tbody>
-          </table>
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="page-header">
+        <div className="mr-auto">
+          <div className="text-[11px] text-muted">{connection?.name ?? "NoSQL Studio"}</div>
+          <h1 className="text-[20px] font-semibold leading-tight">Operation log</h1>
+        </div>
+        <span className="text-[12px] text-muted">{rows.length.toLocaleString()} shown{data ? ` of ${data.total.toLocaleString()}` : ""}</span>
+        <button onClick={clear} className="btn-ghost"><Trash2 size={13} />Clear log…</button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-3.5 px-5 pb-3">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Filter" className="segmented flex-wrap">
+              {GROUPS.map(([v, l]) => <button key={v} aria-pressed={group === v} onClick={() => setGroup(v)} className={`segment ${group === v ? "segment-on" : ""}`}>{l}</button>)}
+            </div>
+            <div className="relative min-w-[160px] flex-1"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input aria-label="Search the log" className="w-full pl-8" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          </div>
+          {data?.logError && <div className="rounded-lg bg-danger/15 px-3 py-1.5 text-danger">The log could not be written ({data.logError}). Changes are still going through, but they are not being recorded.</div>}
+          {error && <div className="rounded-lg bg-danger/15 px-3 py-1.5 text-danger">{error}</div>}
+
+          <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-auto">
+              {rows.length === 0 ? <div className="grid h-full place-items-center p-6 text-muted">{data?.total ? "Nothing matches that filter." : "Nothing recorded yet. Changes you make to data or schema will show up here."}</div> : (
+                <table className="w-full border-collapse text-[12px]">
+                  <thead><tr><th className={th}>Time</th><th className={th}>Action</th><th className={th}>What happened</th><th className={th}>Table</th><th className={th}>Result</th></tr></thead>
+                  <tbody>{rows.map((e) => (
+                    <tr key={e.id} onClick={() => { setSelId(e.id); setNotice(null); }} className={`cursor-default ${e.id === selId ? "bg-accent/15" : "hover:bg-raised/60"}`}>
+                      <td className={td}>{fmtTime(e.at)}</td><td className={td}>{LABEL[e.kind]}</td>
+                      <td className={td} title={e.summary}>{e.summary}</td><td className={td}>{e.table ?? ""}</td>
+                      <td className={td}><span className={`badge ${e.ok ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger"}`}>{e.ok ? "OK" : "FAILED"}</span></td>
+                    </tr>))}</tbody>
+                </table>
+              )}
+            </div>
+            {data && data.total > data.entries.length && <button onClick={() => setLimit(limit + 300)} className="border-t border-border py-1.5 text-muted hover:text-fg">Show older entries ({(data.total - data.entries.length).toLocaleString()} more)</button>}
+          </div>
+        </div>
+
+        {sel && (
+          <div role="region" aria-label="Log entry" className="card flex w-[360px] max-w-[40%] shrink-0 flex-col gap-3 overflow-auto p-4">
+            <div>
+              <div className="break-words text-[14px] font-semibold">{sel.summary}</div>
+              <div className="mt-0.5 text-[11px] text-muted">{fmtTime(sel.at)} · {sel.connection.name} ({sel.connection.region}) · {LABEL[sel.kind]}{sel.table ? ` · ${sel.table}` : ""}{sel.ms != null ? ` · ${sel.ms} ms` : ""}</div>
+              {sel.error && <div className="mt-1 text-danger">{sel.error}</div>}
+              {typeof sel.details?.note === "string" && <div className="mt-1 text-[12px] text-warn">{sel.details.note}</div>}
+            </div>
+            {sel.details && (
+              <div data-testid="log-details" className="space-y-3">
+                {block("Before", before, "bg-danger/10")}
+                {block("After", after, "bg-accent/10")}
+                {Object.keys(rest).length > 0 && block("Details", rest, "bg-bg")}
+              </div>
+            )}
+            {sel.restorable && sel.ok && (restored
+              ? <span className="self-start rounded-md bg-ok/15 px-2 py-1 text-ok">Restored</span>
+              : <button onClick={restore} disabled={!!blocked} title={blocked ?? undefined} className="btn-primary self-start"><RotateCcw size={13} />{sel.restorable === "put" ? "Restore previous version" : "Undo (remove this item)"}</button>)}
+            {sel.restorable && sel.ok && !restored && blocked && <div className="text-[12px] text-muted">{blocked}</div>}
+            {notice && <div className="rounded-md bg-ok/15 p-2 text-ok">{notice}</div>}
+          </div>
         )}
       </div>
-      {data && data.total > data.entries.length && <button onClick={() => setLimit(limit + 300)} className="border-t border-border bg-raised py-1 text-muted hover:text-fg">Show older entries ({(data.total - data.entries.length).toLocaleString()} more)</button>}
-
-      {sel && (
-        <div className="max-h-[42%] min-h-[140px] space-y-2 overflow-auto border-t border-border bg-bg/40 p-3">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="font-medium">{sel.summary}</div>
-              <div className="text-[12px] text-muted">{fmtTime(sel.at)} · {sel.connection.name} ({sel.connection.region}) · {LABEL[sel.kind]}{sel.table ? ` · ${sel.table}` : ""}{sel.ms != null ? ` · ${sel.ms} ms` : ""}</div>
-              {sel.error && <div className="mt-1 text-danger">{sel.error}</div>}
-              {typeof sel.details?.note === "string" && <div className="mt-1 text-[12px] text-amber-500">{sel.details.note}</div>}
-            </div>
-            {sel.restorable && sel.ok && (restored
-              ? <span className="rounded-sm bg-ok/15 px-2 py-1 text-ok">Restored</span>
-              : <button onClick={restore} disabled={!!blocked} title={blocked ?? undefined} className={`${btn} flex shrink-0 items-center gap-1`}><RotateCcw size={13} />{sel.restorable === "put" ? "Restore previous version" : "Undo (remove this item)"}</button>)}
-          </div>
-          {sel.restorable && sel.ok && !restored && blocked && <div className="text-[12px] text-muted">{blocked}</div>}
-          {notice && <div className="rounded-sm bg-ok/15 p-2 text-ok">{notice}</div>}
-          {sel.details && <pre className="overflow-auto rounded-sm border border-border bg-panel p-2 font-mono text-[12px]">{JSON.stringify(sel.details, null, 2)}</pre>}
-        </div>
-      )}
-      <div className="border-t border-border bg-raised px-3 py-1 text-[11px] text-muted">Kept on this computer (in Docker: the data volume). It includes item contents so changes can be restored, and keeps the most recent entries only.</div>
+      <div className="border-t border-border px-5 py-1.5 text-[11px] text-muted">Kept on this computer (in Docker: the data volume). It includes item contents so changes can be restored, and keeps the most recent entries only.</div>
     </div>
   );
 }

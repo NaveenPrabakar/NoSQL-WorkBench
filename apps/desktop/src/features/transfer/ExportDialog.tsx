@@ -90,7 +90,7 @@ export function ExportDialog({ source, name, onClose }: { source: ExportSource; 
         </div>
         <div className="flex justify-end gap-2 border-t border-border p-2">
           {running && <button onClick={cancel} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Cancel export</button>}
-          {job?.state === "done" && <button onClick={save} className="flex items-center gap-1 rounded-sm bg-accent px-4 py-1.5 text-white"><Download size={13} />Save file…</button>}
+          {job?.state === "done" && <button onClick={save} className="flex items-center gap-1 rounded-sm bg-accent px-4 py-1.5 text-on-accent"><Download size={13} />Save file…</button>}
           {!running && <button onClick={() => { reset(); start(); }} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">{job ? "Export again" : "Start export"}</button>}
           {!running && <button onClick={onClose} className="rounded-sm border border-border px-4 py-1.5 hover:bg-raised">Close</button>}
         </div>
