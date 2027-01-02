@@ -14,7 +14,7 @@ try {
     bundle: true, platform: "node", format: "esm", outfile,
     banner: { js: "import{createRequire}from'module';const require=createRequire(import.meta.url);" },
   });
-  const result = spawnSync(process.execPath, [outfile], { stdio: "inherit", env: process.env });
+  const result = spawnSync(process.execPath, [outfile], { stdio: "inherit", env: process.env, timeout: 120_000 }); // a leaked connection would keep it alive
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } finally {

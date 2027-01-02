@@ -37,7 +37,7 @@ after(async () => {
 
 test("Cassandra connection lifecycle and schema discovery", async () => {
   await assert.rejects(adapter.cassandra.listKeyspaces(), /Not connected/);
-  await assert.rejects(adapter.connect({ ...config, cassandra: { ...config.cassandra!, localDataCenter: "elsewhere" } }), /Could not connect to Cassandra/);
+  await assert.rejects(adapter.connect({ ...config, cassandra: { ...config.cassandra!, localDataCenter: "elsewhere" } }), /Datacenter elsewhere was not found/);
   await assert.rejects(adapter.connect({ ...config, cassandra: { ...config.cassandra!, keyspace: "studio_test_missing" } }), /does not exist/);
   await assert.rejects(adapter.cassandra.listKeyspaces(), /Not connected/);
 

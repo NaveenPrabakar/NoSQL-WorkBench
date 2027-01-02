@@ -1,4 +1,4 @@
-import { Client, type ClientOptions } from "cassandra-driver";
+import { Client, policies, type ClientOptions } from "cassandra-driver";
 import { CassandraDatabaseAdapter } from "@nosql-studio/database-core";
 import type {
   CassandraColumn, CassandraOperations, CassandraQueryPage, CassandraSelectRequest, CassandraTableSchema, ConnectionConfig,
@@ -17,7 +17,11 @@ export function cassandraClientOptions(config: ConnectionConfig): ClientOptions 
   const tls = config.tlsEnabled === true || !!config.tlsCaCertificate;
   return {
     contactPoints: [...target.contactPoints],
-    localDataCenter: target.localDataCenter,
+    // Not the localDataCenter option: with an unknown name, driver 4.10 fails before pooling its first socket and never
+    // closes it. The policy rejects the same name after pooling, so the failed connect releases everything.
+    policies: {
+      loadBalancing: new policies.loadBalancing.TokenAwarePolicy(new policies.loadBalancing.DCAwareRoundRobinPolicy(target.localDataCenter)),
+    },
     protocolOptions: { port: config.port ?? 9042 },
     socketOptions: { connectTimeout: 5000 },
     ...(config.auth === "usernamePassword" ? { credentials: { ...config.cassandraCredentials! } } : {}),

@@ -29,7 +29,10 @@ function fakeDriver(execute: (query: string, params: string[], pageState?: strin
 test("driver options cover port, credentials and verified TLS", () => {
   const plain = cassandraClientOptions(config);
   assert.deepEqual(plain.contactPoints, ["127.0.0.1"]);
-  assert.equal(plain.localDataCenter, "datacenter1");
+  // The data center goes to the policy; as a client option an unknown name would leak a socket.
+  assert.equal(plain.localDataCenter, undefined);
+  const balancing = plain.policies?.loadBalancing as unknown as { childPolicy: { localDc: string } };
+  assert.equal(balancing.childPolicy.localDc, "datacenter1");
   assert.equal(plain.protocolOptions?.port, 9042);
   assert.equal(plain.keyspace, undefined);
   assert.equal(plain.credentials, undefined);
